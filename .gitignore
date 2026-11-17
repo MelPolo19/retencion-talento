@@ -27,3 +27,8 @@ reports/*
 
 # Generado por pip install -e .
 *.egg-info/
+
+app.db
+node_modules/
+
+dist/
