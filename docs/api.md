@@ -74,7 +74,9 @@ probabilidad y los factores. Solo para empleados `at_risk`. Respuesta `201` = ob
 `PATCH /recommendations/{id}` → `{"status": "aplicado" | "descartado", "comment": "..."}` (HU19, seguimiento).
 
 Se guarda siempre: prompt usado (versión), modelo del LLM, respuesta cruda y respuesta validada, para trazabilidad.
-Si Gemini falla o la validación no pasa tras 2 intentos → `502` con `{"detail": "No se pudo generar un plan válido"}`;
+Si el empleado no supera el umbral (`NoEnRiesgo`) → `409`; si ninguno de sus 5 factores es accionable
+(`SinFactoresAccionables`) → `422` con `{"detail": "Sin factores sobre los que se pueda actuar"}`.
+Si Gemini falla o la validación no pasa tras 2 intentos (`PlanGenerationError`) → `502` con `{"detail": "No se pudo generar un plan válido"}`;
 nunca se muestra un plan sin validar.
 
 ## 5. Formato JSON del plan (lo produce el módulo `retencion.llm`)
@@ -97,7 +99,7 @@ nunca se muestra un plan sin validar.
 ```
 
 Reglas (las valida el código, no el LLM):
-- `nivel_riesgo`: `alto` o `medio`, coherente con la probabilidad (no la inventa el LLM).
+- `nivel_riesgo`: lo calcula el código, no el LLM: `alto` si la probabilidad es ≥ 0.40, `medio` entre el umbral y 0.40.
 - `acciones`: entre 1 y 5; `prioridad` ∈ `alta|media|baja`; `plazo` ∈ `30 dias|60 dias|90 dias`.
 - Cada `factor` debe ser una `variable` presente en los factores de entrada **y** marcada `actionable: true`.
 - Prohibido mencionar Age, Gender, MaritalStatus o cualquier atributo sensible, ni inferirlos.
