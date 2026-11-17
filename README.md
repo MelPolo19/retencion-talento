@@ -1,0 +1,80 @@
+# Sistema de Retención Prescriptiva de Talento (PY-RT-002)
+
+Sistema web con Deep Learning e IA generativa que estima el riesgo de renuncia de cada colaborador y propone un plan
+de retención personalizado. Proyecto del curso Ingeniería de Software II (UNS, 2026-2). El documento de referencia es
+`PROYECTO.md`.
+
+**Estado:** Sprint 1 (HU10, datos) completo; Sprint 2 (HU11, HU12, HU15: modelo, MLflow y SHAP) en curso.
+
+## Estructura
+
+```
+data/raw/            CSV original (no se sube a Git)
+data/processed/      datos procesados y metadata.json (se generan, no se suben)
+models/preprocessor/ preprocesador ajustado (se genera, no se sube)
+src/retencion/data/  preparación de datos (HU10)
+src/retencion/models/ entrenamiento (HU11), MLflow (HU12) y SHAP (HU15)
+reports/             resultados generados (comparaciones, SHAP); no se suben
+tests/               pruebas automáticas
+docs/dataset.md      documentación del dataset (entregable de HU10)
+docs/modelado.md     protocolo de evaluación, modelos, MLflow y SHAP (Sprint 2)
+```
+
+## Puesta en marcha
+
+Requiere **Python 3.12 o 3.13** (3.10 a 3.14 también sirven). **No uses Python 3.15 todavía**: PyTorch aún no publica
+paquetes para esa versión. En Windows: `py -3.13 -m venv .venv`.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+pip install -e .
+```
+
+## Obtener el dataset
+
+1. Descargar el CSV desde Kaggle (enlace en `docs/dataset.md`).
+2. Dejarlo como `data/raw/WA_Fn-UseC_-HR-Employee-Attrition.csv`.
+
+## Preparar los datos (HU10)
+
+```bash
+python -m retencion.data.prepare
+# o con otra ruta: python -m retencion.data.prepare --input ruta/al/archivo.csv
+```
+
+Imprime el resumen de clases (completo, entrenamiento, entrenamiento balanceado y prueba) y deja los artefactos en
+`data/processed/` y `models/preprocessor/`. Con la misma semilla, el resultado es siempre el mismo.
+
+## Modelado (Sprint 2)
+
+```bash
+python -m retencion.data.prepare --exclude-sensitive            # variante sin Age, Gender y MaritalStatus
+python -m retencion.models.train --stage cv --variant ambas --search   # compara modelos y variantes (no toca la prueba)
+python -m retencion.models.train --stage final --variant sin_sensibles --search   # evalúa en prueba y registra la versión
+python -m retencion.models.train --stage final --variant sin_sensibles --search --model mlp   # (opcional) forzar el modelo
+python -m retencion.models.tracking listar                      # versiones registradas y sus métricas
+python -m retencion.models.tracking promover 1                  # versión activa ('champion')
+python -m retencion.models.explain --variant sin_sensibles      # SHAP: top 5 factores por empleado
+mlflow ui --backend-store-uri sqlite:///mlflow.db               # interfaz web de MLflow
+```
+
+Detalle y criterios en `docs/modelado.md`.
+
+## Pruebas
+
+```bash
+pytest
+```
+
+Las pruebas usan datos sintéticos con el mismo esquema, así que no necesitan el CSV real. Verifican que el reparto
+sea estratificado, que el balanceo ocurra solo en entrenamiento, que el preprocesador se ajuste solo con entrenamiento,
+que la prueba quede intacta y que el resultado sea reproducible.
+
+## Reglas del equipo (de PROYECTO.md)
+
+- Claves de API y secretos en variables de entorno (`.env`), nunca en el repositorio.
+- Código, modelo, preprocesador y prompts versionados.
+- El código generado con asistentes (Antigravity u otros) se revisa línea por línea; el prompt usado se anota en el
+  commit o en la tarjeta de Jira.

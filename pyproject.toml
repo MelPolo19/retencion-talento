@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "retencion"
+version = "0.1.0"
+description = "Sistema de retención prescriptiva de talento (PY-RT-002)"
+requires-python = ">=3.10,<3.15"
+dependencies = [
+    "pandas>=2.2",
+    "numpy>=1.26",
+    "scikit-learn>=1.4",
+    "imbalanced-learn>=0.12",
+    "joblib>=1.3",
+    "torch>=2.3",
+    "shap>=0.45",
+    "mlflow>=3.0",
+    "cloudpickle>=3.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

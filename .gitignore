@@ -1,0 +1,29 @@
+# Entornos y caché de Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Datos y artefactos generados (se reproducen con el script)
+data/raw/*.csv
+data/processed/*
+models/preprocessor/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!models/preprocessor/.gitkeep
+
+# Secretos (claves de API, etc.): nunca en el repositorio
+.env
+*.key
+
+# MLflow (registro local de experimentos y modelos)
+mlruns/
+mlflow.db
+
+# Reportes generados
+reports/*
+!reports/.gitkeep
+
+# Generado por pip install -e .
+*.egg-info/
