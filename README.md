@@ -62,6 +62,18 @@ mlflow ui --backend-store-uri sqlite:///mlflow.db               # interfaz web d
 
 Detalle y criterios en `docs/modelado.md`.
 
+## Servicio de predicción y plan con IA (Sprint 3)
+
+```bash
+python -m retencion.service.bundle                 # empaqueta el modelo 'champion' en models/bundle (no se sube a Git)
+python -m retencion.service.demo --top 3           # predice y explica a los 3 empleados de mayor riesgo
+python -m retencion.service.demo --top 3 --plan    # además pide a Gemini el plan del primero (usa .env)
+python -m retencion.llm.check                      # prueba de la clave y del modelo de Gemini
+```
+
+El backend carga `models/bundle` con `retencion.service.Predictor` (probabilidades de toda una carga de una vez;
+SHAP solo al abrir el detalle de un empleado) y genera planes con `retencion.llm.generate_plan`.
+
 ## Pruebas
 
 ```bash
