@@ -6,7 +6,7 @@ o no cumple los requisitos mínimos de seguridad.
 from __future__ import annotations
 
 from pathlib import Path
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Ruta absoluta al archivo .env ubicado en la raíz del repositorio
@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     JWT_EXPIRE_MINUTES: int = 60
     FRONTEND_ORIGIN: str = "http://localhost:5173"
     MODEL_BUNDLE_PATH: str = "models/bundle"
+    GEMINI_API_KEY: str | None = Field(default="", repr=False)
+    GEMINI_MODEL: str = "gemini-3.1-flash-lite"
 
     @field_validator("JWT_SECRET")
     @classmethod
