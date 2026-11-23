@@ -66,18 +66,32 @@ Si el CSV es inválido → `400` con `{"detail": "...", "errors": [{"row": 5, "c
 
 ## 4. Plan de retención con LLM (HU16–HU18)
 
-`POST /employees/{employee_id}/recommendation?dataset_id=7` (rrhh) — genera el plan con Gemini a partir de la
-probabilidad y los factores. Solo para empleados `at_risk`. Respuesta `201` = objeto `plan` de §5 más:
-`{"id": 33, "employee_id": 1052, "prompt_version": "plan_retencion_v1", "llm_model": "gemini-...", "created_at": "..."}`
+Los tres endpoints requieren el rol `rrhh` o `admin`. En las rutas por empleado, `employee_id` es el
+`EmployeeNumber` del CSV y `dataset_id` es obligatorio porque el número solo es único dentro de una carga.
 
-`GET /employees/{employee_id}/recommendations` → historial de planes de ese empleado.
-`PATCH /recommendations/{id}` → `{"status": "aplicado" | "descartado", "comment": "..."}` (HU19, seguimiento).
+| Ruta | Respuesta |
+|---|---|
+| `POST /employees/{employee_id}/recommendation?dataset_id=7` | `201` con el plan generado a partir del riesgo y de los factores SHAP. |
+| `GET /employees/{employee_id}/recommendations?dataset_id=7` | `200` con el historial de esa carga, del plan más reciente al más antiguo. |
+| `PATCH /recommendations/{id}` | `200` con el plan actualizado. El cuerpo acepta `status` (`aplicado` o `descartado`) y `comment` opcional, de hasta 1000 caracteres tras recortar los espacios de los extremos. Si se omite, conserva el comentario anterior. Con `null`, se borra. |
 
-Se guarda siempre: prompt usado (versión), modelo del LLM, respuesta cruda y respuesta validada, para trazabilidad.
-Si el empleado no supera el umbral (`NoEnRiesgo`) → `409`; si ninguno de sus 5 factores es accionable
-(`SinFactoresAccionables`) → `422` con `{"detail": "Sin factores sobre los que se pueda actuar"}`.
-Si Gemini falla o la validación no pasa tras 2 intentos (`PlanGenerationError`) → `502` con `{"detail": "No se pudo generar un plan válido"}`;
-nunca se muestra un plan sin validar.
+Cada plan devuelto combina el objeto de §5 con estos metadatos:
+
+```json
+{"id": 33, "employee_id": 1052, "dataset_id": 7, "status": "pendiente", "comment": null,
+ "prompt_version": "plan_retencion_v1", "llm_model": "gemini-3.1-flash-lite", "created_at": "2026-11-20T12:00:00Z"}
+```
+
+Para trazabilidad, el backend guarda la respuesta cruda del intento aceptado y los datos de entrada que recibió el LLM.
+Ambos campos son internos. Solo se guardan planes que superan la validación.
+
+| Código | Motivo |
+|---|---|
+| `404` | El dataset, el empleado de esa carga o la recomendación no existe. |
+| `409` | `El empleado no supera el umbral de riesgo`. |
+| `422` | `Sin factores sobre los que se pueda actuar` o datos de solicitud inválidos. |
+| `502` | `No se pudo generar un plan válido`. Gemini falló o agotó los intentos sin obtener un plan válido. |
+| `503` | `Servicio de IA no disponible`. Falta configurar la clave de Gemini. |
 
 ## 5. Formato JSON del plan (lo produce el módulo `retencion.llm`)
 

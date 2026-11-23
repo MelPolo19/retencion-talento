@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.core.config import settings
 from backend.app.db import Base, engine
-from backend.app.routers import auth, datasets, predictions, users
+from backend.app.routers import auth, datasets, predictions, recommendations, users
 
 
 @asynccontextmanager
@@ -48,6 +48,7 @@ app.include_router(auth.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
 app.include_router(datasets.router, prefix="/api/v1")
 app.include_router(predictions.router, prefix="/api/v1")
+app.include_router(recommendations.router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["utilidades"])

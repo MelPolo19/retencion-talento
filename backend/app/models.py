@@ -9,12 +9,15 @@ from datetime import datetime, timezone
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
     Integer,
     String,
+    Text,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -121,3 +124,30 @@ class Prediction(Base):
     )
 
     employee: Mapped[Employee] = relationship("Employee", back_populates="prediction")
+
+
+class Recommendation(Base):
+    __tablename__ = "recommendations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    employee_pk: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("datasets.id"))
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    plan: Mapped[dict] = mapped_column(JSON)
+    raw_response: Mapped[str] = mapped_column(Text)
+    input_snapshot: Mapped[dict] = mapped_column(JSON)
+    prompt_version: Mapped[str] = mapped_column(String(100))
+    llm_model: Mapped[str] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(String(10), default="pendiente")
+    comment: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+    __table_args__ = (
+        CheckConstraint(status.in_(("pendiente", "aplicado", "descartado")), name="ck_recommendation_status"),
+        CheckConstraint(func.length(comment) <= 1000, name="ck_recommendation_comment_length"),
+    )
