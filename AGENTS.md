@@ -31,7 +31,7 @@ Tailwind + Recharts. Pruebas: pytest (backend) y Vitest (frontend).
 ## Reglas obligatorias
 
 1. **Secretos solo en variables de entorno** (`.env`, ya en `.gitignore`). Jamás claves en código, ejemplos o commits.
-   Mantén un `.env.example` con nombres y valores falsos.
+   Mantén un `.env.example` con nombres y valores falsos. No leas ni muestres el contenido de .env; usa solo .env.example.
 2. **No usar Age, Gender ni MaritalStatus** en ninguna parte del flujo de predicción ni del prompt (decisión de equipo:
    el sistema no discrimina). Tampoco mostrarlas como factores.
 3. **Rutas y datos**: nunca leer ni escribir en `data/`, `models/`, `mlruns/`, `mlflow.db` desde la API. El modelo se

@@ -3,14 +3,22 @@ Modelos SQLAlchemy 2.
 """
 from __future__ import annotations
 
+import enum
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Enum, Integer, String, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.db import Base
-
-import enum
 
 
 class Role(str, enum.Enum):
@@ -45,3 +53,71 @@ class User(Base):
         nullable=False,
         default=lambda: datetime.now(timezone.utc),
     )
+
+
+class Dataset(Base):
+    __tablename__ = "datasets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    filename: Mapped[str] = mapped_column(String(200), nullable=False)
+    rows: Mapped[int] = mapped_column(Integer, nullable=False)
+    uploaded_by: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    uploader: Mapped[User] = relationship("User", lazy="joined")
+    employees: Mapped[list[Employee]] = relationship(
+        "Employee", back_populates="dataset", cascade="all, delete-orphan"
+    )
+    predictions: Mapped[list[Prediction]] = relationship(
+        "Prediction", cascade="all, delete-orphan"
+    )
+
+
+class Employee(Base):
+    __tablename__ = "employees"
+    __table_args__ = (
+        UniqueConstraint("dataset_id", "employee_id", name="uq_dataset_employee"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    dataset_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("datasets.id"), nullable=False, index=True
+    )
+    employee_id: Mapped[int] = mapped_column(Integer, nullable=False)  # EmployeeNumber
+    job_role: Mapped[str] = mapped_column(String(100), nullable=False)
+    department: Mapped[str] = mapped_column(String(100), nullable=False)
+    data: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+    dataset: Mapped[Dataset] = relationship("Dataset", back_populates="employees")
+    prediction: Mapped[Prediction | None] = relationship(
+        "Prediction", back_populates="employee", uselist=False, cascade="all, delete-orphan"
+    )
+
+
+class Prediction(Base):
+    __tablename__ = "predictions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    employee_pk: Mapped[int] = mapped_column(
+        Integer, ForeignKey("employees.id"), unique=True, nullable=False
+    )
+    dataset_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("datasets.id"), index=True, nullable=False
+    )
+    probability: Mapped[float] = mapped_column(Float, nullable=False)
+    at_risk: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    threshold: Mapped[float] = mapped_column(Float, nullable=False)
+    model_version: Mapped[str] = mapped_column(String(50), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    employee: Mapped[Employee] = relationship("Employee", back_populates="prediction")

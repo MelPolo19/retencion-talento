@@ -1,0 +1,271 @@
+"""
+Rutas de carga y gestión de datasets de empleados (HU06–HU07).
+Prefijo: /datasets
+Roles permitidos: rrhh y admin vía require_role.
+"""
+from __future__ import annotations
+
+import logging
+import re
+from pathlib import Path
+from typing import Any, Optional
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
+from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
+
+from backend.app.csv_schema import validate_csv_content
+from backend.app.db import get_db
+from backend.app.deps import require_role
+from backend.app.models import Dataset, Employee, Prediction, User
+from backend.app.schemas import (
+    DatasetListItem,
+    DatasetUploadResponse,
+    EmployeeListItem,
+)
+
+router = APIRouter(prefix="/datasets", tags=["datasets"])
+logger = logging.getLogger("backend.datasets")
+
+# Acceso para roles admin y rrhh
+_auth_dep = Depends(require_role("admin", "rrhh"))
+
+MAX_FILE_BYTES = 5 * 1024 * 1024  # 5 MB
+CHUNK_SIZE = 64 * 1024  # 64 KB
+MAX_ROWS = 5000
+
+
+@router.post(
+    "",
+    response_model=DatasetUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[_auth_dep],
+)
+async def upload_dataset(
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_role("admin", "rrhh")),
+    db: Session = Depends(get_db),
+) -> Any:
+    """
+    Carga y valida un archivo CSV de empleados.
+    - Solo extensión .csv
+    - Máximo 5 MB (leído por trozos, 413 si excede)
+    - Codificación UTF-8 o UTF-8-SIG
+    - Validación fila por fila con máximo 20 errores
+    - Columnas sensibles (Age, Gender, MaritalStatus) se ignoran con warning
+    - Guarda Dataset y Employees en una sola transacción atómica
+    """
+    filename = file.filename or ""
+
+    # 1. Validar extensión .csv
+    if not filename.lower().endswith(".csv"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Solo se permiten archivos con extensión .csv.",
+        )
+
+    # 2. Sanear nombre del archivo (solo nombre base, sin caracteres de control, máx. 200)
+    raw_basename = Path(filename).name
+    clean_filename = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", raw_basename)[:200]
+    if not clean_filename:
+        clean_filename = "archivo.csv"
+
+    # 3. Leer archivo por trozos limitando a 5 MB sin cargar exceso en memoria
+    byte_chunks: list[bytes] = []
+    total_bytes = 0
+
+    while True:
+        chunk = await file.read(CHUNK_SIZE)
+        if not chunk:
+            break
+        total_bytes += len(chunk)
+        if total_bytes > MAX_FILE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail="El archivo excede el tamaño máximo permitido de 5 MB.",
+            )
+        byte_chunks.append(chunk)
+
+    raw_data = b"".join(byte_chunks)
+
+    if not raw_data or len(raw_data.strip()) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El archivo CSV está vacío o no contiene filas de datos.",
+        )
+
+    # 4. Decodificar UTF-8 o UTF-8-SIG
+    try:
+        content_str = raw_data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            content_str = raw_data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="El archivo debe tener codificación UTF-8 o UTF-8-SIG válida.",
+            )
+
+    # 5. Validar esquema y contenido
+    valid_employees, warnings, errors = validate_csv_content(content_str)
+
+    if errors:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={
+                "detail": "El archivo CSV contiene errores de validación.",
+                "errors": errors[:20],
+            },
+        )
+
+    if not valid_employees:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El archivo CSV está vacío o no contiene filas de datos.",
+        )
+
+    if len(valid_employees) > MAX_ROWS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"El archivo excede el límite máximo de {MAX_ROWS} filas.",
+        )
+
+    # 6. Guardar Dataset y Employees en una única transacción atómica
+    try:
+        dataset = Dataset(
+            filename=clean_filename,
+            rows=len(valid_employees),
+            uploaded_by=current_user.id,
+        )
+        db.add(dataset)
+        db.flush()
+
+        employees = [
+            Employee(
+                dataset_id=dataset.id,
+                employee_id=emp["employee_id"],
+                job_role=emp["job_role"],
+                department=emp["department"],
+                data=emp["data"],
+            )
+            for emp in valid_employees
+        ]
+        db.add_all(employees)
+        db.commit()
+        db.refresh(dataset)
+    except Exception as exc:
+        db.rollback()
+        logger.error("Error al persistir dataset en base de datos: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error interno al guardar los datos del dataset.",
+        ) from exc
+
+    # Registrar en log la carga sin datos de personas
+    logger.info(
+        "Carga de dataset completada: dataset_id=%d, rows=%d, user_id=%d",
+        dataset.id,
+        dataset.rows,
+        current_user.id,
+    )
+
+    return DatasetUploadResponse(
+        id=dataset.id,
+        filename=dataset.filename,
+        rows=dataset.rows,
+        created_at=dataset.created_at,
+        warnings=warnings,
+    )
+
+
+@router.get(
+    "",
+    response_model=list[DatasetListItem],
+    dependencies=[_auth_dep],
+)
+def list_datasets(db: Session = Depends(get_db)) -> list[Dataset]:
+    """Lista de cargas de datasets, ordenadas de más recientes a más antiguas."""
+    return (
+        db.query(Dataset)
+        .order_by(Dataset.created_at.desc(), Dataset.id.desc())
+        .all()
+    )
+
+
+@router.get(
+    "/{dataset_id}/employees",
+    response_model=list[EmployeeListItem],
+    dependencies=[_auth_dep],
+)
+def list_dataset_employees(
+    dataset_id: int,
+    risk: Optional[str] = Query(default=None),
+    sort: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+) -> list[EmployeeListItem]:
+    """
+    Lista de empleados de un dataset específico.
+    Extiende con probability y at_risk (null si aún no se ejecutó la predicción).
+    Parámetros opcionales:
+    - risk=alto|bajo (alto = at_risk true, bajo = false)
+    - sort=probability|-probability (los sin predicción van al final)
+    Valores inválidos -> 422.
+    Devuelve 404 si el dataset no existe.
+    """
+    if risk is not None and risk not in ("alto", "bajo"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Parámetro 'risk' inválido. Debe ser 'alto' o 'bajo'.",
+        )
+
+    if sort is not None and sort not in ("probability", "-probability"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Parámetro 'sort' inválido. Debe ser 'probability' o '-probability'.",
+        )
+
+    dataset = db.get(Dataset, dataset_id)
+    if dataset is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Dataset no encontrado.",
+        )
+
+    query = (
+        db.query(Employee, Prediction)
+        .outerjoin(Prediction, Prediction.employee_pk == Employee.id)
+        .filter(Employee.dataset_id == dataset_id)
+    )
+
+    if risk == "alto":
+        query = query.filter(Prediction.at_risk.is_(True))
+    elif risk == "bajo":
+        query = query.filter(Prediction.at_risk.is_(False))
+
+    if sort == "probability":
+        query = query.order_by(Prediction.probability.asc().nullslast(), Employee.employee_id.asc())
+    elif sort == "-probability":
+        query = query.order_by(Prediction.probability.desc().nullslast(), Employee.employee_id.asc())
+    else:
+        query = query.order_by(Employee.employee_id.asc())
+
+    rows = query.all()
+
+    return [
+        EmployeeListItem(
+            employee_id=emp.employee_id,
+            job_role=emp.job_role,
+            department=emp.department,
+            probability=pred.probability if pred is not None else None,
+            at_risk=pred.at_risk if pred is not None else None,
+        )
+        for emp, pred in rows
+    ]

@@ -87,3 +87,74 @@ class UserResponse(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+# ---------------------------------------------------------------------------
+# Datasets y Employees (HU06–HU07)
+# ---------------------------------------------------------------------------
+
+class DatasetUploadResponse(BaseModel):
+    id: int
+    filename: str
+    rows: int
+    created_at: datetime
+    warnings: list[str]
+
+    model_config = {"from_attributes": True}
+
+
+class DatasetListItem(BaseModel):
+    id: int
+    filename: str
+    rows: int
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class EmployeeListItem(BaseModel):
+    employee_id: int
+    job_role: str
+    department: str
+    probability: Optional[float] = None
+    at_risk: Optional[bool] = None
+
+    model_config = {"from_attributes": True}
+
+
+# ---------------------------------------------------------------------------
+# Predicciones y Riesgo (HU13, HU15)
+# ---------------------------------------------------------------------------
+
+class PredictionResponse(BaseModel):
+    dataset_id: int
+    employees: int
+    at_risk: int
+    model_version: str
+    threshold: float
+
+
+class FactorItem(BaseModel):
+    factor: str
+    variable: str
+    valor: Any
+    impacto: float
+    direccion: str
+    actionable: bool
+
+
+class EmployeeRiskDetailResponse(BaseModel):
+    employee_id: int
+    dataset_id: int
+    probability: float
+    threshold: float
+    at_risk: bool
+    model_version: str
+    factors: list[FactorItem]
+
+
+class ModelInfoResponse(BaseModel):
+    version: str
+    threshold: float
+    variant: Optional[str] = None
+    trained_at: Optional[str] = None
