@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     JWT_SECRET: str  # obligatorio; sin valor por defecto
     JWT_EXPIRE_MINUTES: int = 60
     FRONTEND_ORIGIN: str = "http://localhost:5173"
+    MODEL_BUNDLE_PATH: str = "models/bundle"
 
     @field_validator("JWT_SECRET")
     @classmethod
