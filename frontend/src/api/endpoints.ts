@@ -66,30 +66,38 @@ export const api = {
   },
 
   // Predicción y riesgo (HU13, HU15)
-  predictDataset(datasetId: number): Promise<PredictionResponse> {
+  predictDataset(
+    datasetId: number,
+    options?: { signal?: AbortSignal },
+  ): Promise<PredictionResponse> {
     return apiRequest<PredictionResponse>(`/datasets/${datasetId}/predict`, {
       method: "POST",
+      signal: options?.signal,
     });
   },
 
   listDatasetEmployees(
     datasetId: number,
     params?: { risk?: EmployeeRiskFilter; sort?: EmployeeSortOption },
+    options?: { signal?: AbortSignal },
   ): Promise<EmployeeListItem[]> {
     return apiRequest<EmployeeListItem[]>(`/datasets/${datasetId}/employees`, {
       query: {
         risk: params?.risk,
         sort: params?.sort,
       },
+      signal: options?.signal,
     });
   },
 
   getEmployeeRisk(
     employeeId: number,
     datasetId: number,
+    options?: { signal?: AbortSignal },
   ): Promise<EmployeeRiskDetailResponse> {
     return apiRequest<EmployeeRiskDetailResponse>(`/employees/${employeeId}/risk`, {
       query: { dataset_id: datasetId },
+      signal: options?.signal,
     });
   },
 
@@ -97,12 +105,14 @@ export const api = {
   createRecommendation(
     employeeId: number,
     datasetId: number,
+    options?: { signal?: AbortSignal },
   ): Promise<RecommendationResponse> {
     return apiRequest<RecommendationResponse>(
       `/employees/${employeeId}/recommendation`,
       {
         method: "POST",
         query: { dataset_id: datasetId },
+        signal: options?.signal,
       },
     );
   },
@@ -110,11 +120,13 @@ export const api = {
   listRecommendations(
     employeeId: number,
     datasetId: number,
+    options?: { signal?: AbortSignal },
   ): Promise<RecommendationResponse[]> {
     return apiRequest<RecommendationResponse[]>(
       `/employees/${employeeId}/recommendations`,
       {
         query: { dataset_id: datasetId },
+        signal: options?.signal,
       },
     );
   },
@@ -122,10 +134,12 @@ export const api = {
   updateRecommendation(
     recommendationId: number,
     payload: RecommendationUpdateRequest,
+    options?: { signal?: AbortSignal },
   ): Promise<RecommendationResponse> {
     return apiRequest<RecommendationResponse>(`/recommendations/${recommendationId}`, {
       method: "PATCH",
       body: payload,
+      signal: options?.signal,
     });
   },
 

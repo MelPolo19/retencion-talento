@@ -173,6 +173,9 @@ describe("DatasetsPage", () => {
       screen.getByText("Se ignoraron columnas sensibles del archivo"),
     ).toBeInTheDocument();
 
+    const employeesLink = await screen.findByRole("link", { name: "Ver empleados" });
+    expect(employeesLink).toHaveAttribute("href", "/datasets/7/employees");
+
     const predictButton = await screen.findByRole("button", { name: "Calcular riesgo" });
     await user.click(predictButton);
 
