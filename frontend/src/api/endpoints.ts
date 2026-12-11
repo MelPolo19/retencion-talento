@@ -33,21 +33,32 @@ export const api = {
   },
 
   // Usuarios (solo admin)
-  listUsers(): Promise<UserResponse[]> {
-    return apiRequest<UserResponse[]>("/users");
-  },
-
-  createUser(payload: UserCreateRequest): Promise<UserResponse> {
-    return apiRequest<UserResponse>("/users", {
-      method: "POST",
-      body: payload,
+  listUsers(options?: { signal?: AbortSignal }): Promise<UserResponse[]> {
+    return apiRequest<UserResponse[]>("/users", {
+      signal: options?.signal,
     });
   },
 
-  updateUser(userId: number, payload: UserPatchRequest): Promise<UserResponse> {
+  createUser(
+    payload: UserCreateRequest,
+    options?: { signal?: AbortSignal },
+  ): Promise<UserResponse> {
+    return apiRequest<UserResponse>("/users", {
+      method: "POST",
+      body: payload,
+      signal: options?.signal,
+    });
+  },
+
+  updateUser(
+    userId: number,
+    payload: UserPatchRequest,
+    options?: { signal?: AbortSignal },
+  ): Promise<UserResponse> {
     return apiRequest<UserResponse>(`/users/${userId}`, {
       method: "PATCH",
       body: payload,
+      signal: options?.signal,
     });
   },
 
