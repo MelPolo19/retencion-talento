@@ -16,7 +16,7 @@ Roles: `admin` (gestiona usuarios) y `rrhh` (analiza empleados y genera planes).
 | `POST /users` | admin | `{email, name, password, role}` → usuario creado (sin contraseña) |
 | `PATCH /users/{id}` | admin | `{name?, role?, active?, password?}` |
 
-Contraseñas: mínimo 10 caracteres, almacenadas con hash. Bloqueo temporal tras 5 intentos fallidos de login.
+Contraseñas: mínimo 10 caracteres, almacenadas con hash. Bloqueo temporal tras 5 intentos fallidos de login (devuelve `429` mientras la cuenta permanece bloqueada).
 
 ## 2. Carga de empleados (HU06–HU07)
 
@@ -46,6 +46,8 @@ Si el CSV es inválido → `400` con `{"detail": "...", "errors": [{"row": 5, "c
 {"employee_id": 1052, "job_role": "Sales Executive", "department": "Sales",
  "probability": 0.41, "at_risk": true}
 ```
+
+Si aún no se ejecutó `POST /datasets/{id}/predict` para la carga, `probability` y `at_risk` se devuelven como `null`.
 
 `GET /employees/{employee_id}/risk?dataset_id=7` → detalle:
 
@@ -129,7 +131,7 @@ Reglas (las valida el código, no el LLM):
 
 ## 6. Utilidades
 
-`GET /health` → `{"status": "ok"}` (sin auth). `GET /model/info` (rrhh) → `{version, threshold, variant, trained_at}`.
+`GET /health` → `{"status": "ok"}` (sin auth; expuesto en la raíz `/health`, sin prefijo `/api/v1`). `GET /model/info` (rrhh) → `{version, threshold, variant, trained_at}`.
 
 ## 7. Variables de entorno
 
