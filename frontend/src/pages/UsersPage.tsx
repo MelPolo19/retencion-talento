@@ -6,6 +6,7 @@ import {
   type UserResponse,
   type UserRole,
 } from "../api";
+import { useAuth } from "../auth/AuthContext";
 import { formatRoleLabel } from "../utils/format";
 
 const PASSWORD_MIN_LENGTH = 10;
@@ -13,23 +14,33 @@ const PASSWORD_MAX_LENGTH = 128;
 const NAME_MAX_LENGTH = 200;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function mapUsersError(error: unknown, context: "list" | "create"): string {
+function mapUsersError(error: unknown, context: "list" | "create" | "update"): string {
   if (isApiError(error)) {
     switch (error.status) {
       case 409:
-        return "El correo electrónico ya está registrado.";
+        if (context === "create") {
+          return "El correo electrónico ya está registrado.";
+        }
+        return (
+          error.detail.trim() ||
+          "No se puede completar la operación por una restricción del sistema."
+        );
       case 403:
         return "No tienes permisos para gestionar usuarios.";
+      case 404:
+        return "El usuario no fue encontrado.";
       case 422:
         return "Los datos ingresados no cumplen el formato esperado. Verifica los campos e inténtalo nuevamente.";
       case 0:
         return "No se pudo conectar con el servidor. Verifica que el backend esté activo e inténtalo de nuevo.";
       default:
         return (
-          error.detail ||
+          error.detail.trim() ||
           (context === "list"
             ? "No se pudo cargar la lista de usuarios. Inténtalo nuevamente."
-            : "No se pudo crear el usuario. Inténtalo nuevamente.")
+            : context === "create"
+              ? "No se pudo crear el usuario. Inténtalo nuevamente."
+              : "No se pudo actualizar el estado del usuario. Inténtalo nuevamente.")
         );
     }
   }
@@ -45,14 +56,23 @@ function getRoleDisplay(role: UserResponse["role"]): string {
 }
 
 export function UsersPage() {
+  const { user: currentUser } = useAuth();
+  const currentUserEmail = currentUser?.email.trim().toLowerCase() ?? null;
+
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
   const listAbortRef = useRef<AbortController | null>(null);
   const createAbortRef = useRef<AbortController | null>(null);
+  const updateAbortControllersRef = useRef<Map<number, AbortController>>(new Map());
 
   // Estado de lista de usuarios
   const [users, setUsers] = useState<UserResponse[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
+
+  // Estado de activación/desactivación de usuarios
+  const [confirmingDeactivateId, setConfirmingDeactivateId] = useState<number | null>(null);
+  const [updatingUserIds, setUpdatingUserIds] = useState<Record<number, boolean>>({});
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   // Estado del formulario "Crear usuario" (la contraseña nunca se guarda en estado)
   const [name, setName] = useState("");
@@ -75,6 +95,7 @@ export function UsersPage() {
 
     setListLoading(true);
     setListError(null);
+    setConfirmingDeactivateId(null);
 
     try {
       const data = await api.listUsers({ signal: controller.signal });
@@ -102,8 +123,13 @@ export function UsersPage() {
   }, [loadUsers]);
 
   useEffect(() => {
+    const updateControllers = updateAbortControllersRef.current;
     return () => {
       createAbortRef.current?.abort();
+      for (const controller of updateControllers.values()) {
+        controller.abort();
+      }
+      updateControllers.clear();
       clearPasswordInput();
     };
   }, [clearPasswordInput]);
@@ -188,6 +214,57 @@ export function UsersPage() {
       clearPasswordInput();
       if (createAbortRef.current === controller && !controller.signal.aborted) {
         setSubmitting(false);
+      }
+    }
+  }
+
+  async function handleToggleUserStatus(targetUser: UserResponse, nextActive: boolean) {
+    const isSelf =
+      currentUserEmail !== null &&
+      targetUser.email.trim().toLowerCase() === currentUserEmail;
+
+    if (isSelf || updatingUserIds[targetUser.id]) {
+      return;
+    }
+
+    updateAbortControllersRef.current.get(targetUser.id)?.abort();
+    const controller = new AbortController();
+    updateAbortControllersRef.current.set(targetUser.id, controller);
+
+    setStatusError(null);
+    setUpdatingUserIds((prev) => ({ ...prev, [targetUser.id]: true }));
+
+    try {
+      const updated = await api.updateUser(
+        targetUser.id,
+        { active: nextActive },
+        { signal: controller.signal },
+      );
+
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      setUsers((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      setConfirmingDeactivateId((prev) => (prev === targetUser.id ? null : prev));
+    } catch (error) {
+      if (isAbortError(error) || controller.signal.aborted) {
+        return;
+      }
+      setConfirmingDeactivateId((prev) => (prev === targetUser.id ? null : prev));
+      setStatusError(mapUsersError(error, "update"));
+    } finally {
+      if (updateAbortControllersRef.current.get(targetUser.id) === controller) {
+        updateAbortControllersRef.current.delete(targetUser.id);
+        if (!controller.signal.aborted) {
+          setUpdatingUserIds((prev) => {
+            const next = { ...prev };
+            delete next[targetUser.id];
+            return next;
+          });
+        }
       }
     }
   }
@@ -367,6 +444,15 @@ export function UsersPage() {
             </button>
           </div>
 
+          {statusError && (
+            <div
+              role="alert"
+              className="mt-4 rounded-lg border border-risk-high/30 bg-risk-high-soft px-4 py-3 text-sm font-medium text-risk-high"
+            >
+              {statusError}
+            </div>
+          )}
+
           {listLoading && (
             <div
               role="status"
@@ -427,47 +513,135 @@ export function UsersPage() {
                         Estado
                       </th>
                     )}
+                    {showStatusColumn && (
+                      <th scope="col" className="px-3 py-2.5 text-right font-semibold">
+                        Acciones
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
-                  {users.map((user) => (
-                    <tr
-                      key={user.id}
-                      className="border-b border-line transition-colors last:border-b-0 hover:bg-brand-soft/40"
-                    >
-                      <td className="px-3 py-3 font-medium text-ink">{user.name}</td>
-                      <td className="px-3 py-3 text-ink">{user.email}</td>
-                      <td className="whitespace-nowrap px-3 py-3">
-                        <span
-                          className={[
-                            "inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold",
-                            user.role === "admin"
-                              ? "bg-brand-soft text-brand"
-                              : "bg-canvas text-ink",
-                          ].join(" ")}
-                        >
-                          {getRoleDisplay(user.role)}
-                        </span>
-                      </td>
-                      {showStatusColumn && (
+                  {users.map((user) => {
+                    const isSelf =
+                      currentUserEmail !== null &&
+                      user.email.trim().toLowerCase() === currentUserEmail;
+                    const isUpdating = Boolean(updatingUserIds[user.id]);
+                    const isConfirmingDeactivate = confirmingDeactivateId === user.id;
+
+                    return (
+                      <tr
+                        key={user.id}
+                        className="border-b border-line transition-colors last:border-b-0 hover:bg-brand-soft/40"
+                      >
+                        <td className="px-3 py-3 font-medium text-ink">{user.name}</td>
+                        <td className="px-3 py-3 text-ink">{user.email}</td>
                         <td className="whitespace-nowrap px-3 py-3">
-                          {typeof user.active === "boolean" ? (
-                            user.active ? (
-                              <span className="inline-block rounded-full bg-risk-low-soft px-2.5 py-0.5 text-xs font-semibold text-risk-low">
-                                Activo
-                              </span>
-                            ) : (
-                              <span className="inline-block rounded-full bg-canvas px-2.5 py-0.5 text-xs font-semibold text-muted">
-                                Inactivo
-                              </span>
-                            )
-                          ) : (
-                            <span className="text-xs text-muted">—</span>
-                          )}
+                          <span
+                            className={[
+                              "inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                              user.role === "admin"
+                                ? "bg-brand-soft text-brand"
+                                : "bg-canvas text-ink",
+                            ].join(" ")}
+                          >
+                            {getRoleDisplay(user.role)}
+                          </span>
                         </td>
-                      )}
-                    </tr>
-                  ))}
+                        {showStatusColumn && (
+                          <td className="whitespace-nowrap px-3 py-3">
+                            {typeof user.active === "boolean" ? (
+                              user.active ? (
+                                <span className="inline-block rounded-full bg-risk-low-soft px-2.5 py-0.5 text-xs font-semibold text-risk-low">
+                                  Activo
+                                </span>
+                              ) : (
+                                <span className="inline-block rounded-full bg-canvas px-2.5 py-0.5 text-xs font-semibold text-muted">
+                                  Inactivo
+                                </span>
+                              )
+                            ) : (
+                              <span className="text-xs text-muted">—</span>
+                            )}
+                          </td>
+                        )}
+                        {showStatusColumn && (
+                          <td className="px-3 py-3 text-right">
+                            {typeof user.active === "boolean" ? (
+                              isSelf ? (
+                                <div className="inline-flex flex-col items-end gap-1">
+                                  <button
+                                    type="button"
+                                    disabled
+                                    aria-describedby={`self-account-hint-${user.id}`}
+                                    className="rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs font-semibold text-muted opacity-60 cursor-not-allowed"
+                                  >
+                                    {user.active ? "Desactivar" : "Activar"}
+                                  </button>
+                                  <span
+                                    id={`self-account-hint-${user.id}`}
+                                    className="text-xs text-muted"
+                                  >
+                                    No puedes desactivar tu propia cuenta
+                                  </span>
+                                </div>
+                              ) : user.active ? (
+                                isConfirmingDeactivate ? (
+                                  <div
+                                    role="group"
+                                    aria-label={`Confirmar desactivación de ${user.name}`}
+                                    className="inline-flex flex-wrap items-center justify-end gap-2"
+                                  >
+                                    <span className="text-xs font-medium text-risk-high">
+                                      ¿Desactivar cuenta?
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={isUpdating}
+                                      onClick={() => void handleToggleUserStatus(user, false)}
+                                      className="rounded-lg bg-risk-high px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                      {isUpdating ? "Desactivando…" : "Confirmar"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isUpdating}
+                                      onClick={() => setConfirmingDeactivateId(null)}
+                                      className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                      Cancelar
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={isUpdating}
+                                    onClick={() => {
+                                      setStatusError(null);
+                                      setConfirmingDeactivateId(user.id);
+                                    }}
+                                    className="rounded-lg border border-risk-high/40 bg-surface px-3 py-1.5 text-xs font-semibold text-risk-high transition-colors hover:bg-risk-high-soft disabled:cursor-not-allowed disabled:opacity-60"
+                                  >
+                                    Desactivar
+                                  </button>
+                                )
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={isUpdating}
+                                  onClick={() => void handleToggleUserStatus(user, true)}
+                                  className="rounded-lg border border-brand bg-surface px-3 py-1.5 text-xs font-semibold text-brand transition-colors hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  {isUpdating ? "Activando…" : "Activar"}
+                                </button>
+                              )
+                            ) : (
+                              <span className="text-xs text-muted">—</span>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

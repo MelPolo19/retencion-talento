@@ -3,12 +3,21 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, type UserResponse } from "../../api";
+import { AuthProvider, type AuthUser } from "../../auth/AuthContext";
 import { UsersPage } from "../UsersPage";
 
-function renderUsersPage() {
+const DEFAULT_ADMIN_USER: AuthUser = {
+  email: "admin@empresa.com",
+  name: "Carlos Ruiz",
+  role: "admin",
+};
+
+function renderUsersPage(initialUser: AuthUser = DEFAULT_ADMIN_USER) {
   return render(
     <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <UsersPage />
+      <AuthProvider initialUser={initialUser}>
+        <UsersPage />
+      </AuthProvider>
     </MemoryRouter>,
   );
 }
@@ -30,6 +39,14 @@ const SAMPLE_USERS: UserResponse[] = [
     active: false,
     created_at: "2026-11-21T10:30:00Z",
   },
+  {
+    id: 3,
+    name: "Luis Torres",
+    email: "luis.torres@empresa.com",
+    role: "rrhh",
+    active: true,
+    created_at: "2026-11-22T11:00:00Z",
+  },
 ];
 
 describe("UsersPage", () => {
@@ -37,7 +54,7 @@ describe("UsersPage", () => {
     vi.restoreAllMocks();
   });
 
-  it("muestra la tabla de usuarios con nombre, email, rol y estado", async () => {
+  it("muestra la tabla de usuarios con nombre, email, rol, estado y acciones", async () => {
     const listSpy = vi.spyOn(api, "listUsers").mockResolvedValueOnce(SAMPLE_USERS);
 
     renderUsersPage();
@@ -50,18 +67,21 @@ describe("UsersPage", () => {
     );
 
     const rows = within(table).getAllByRole("row");
-    // 1 fila de encabezado + 2 usuarios
-    expect(rows).toHaveLength(3);
+    // 1 fila de encabezado + 3 usuarios
+    expect(rows).toHaveLength(4);
+
+    expect(within(table).getByRole("columnheader", { name: "Acciones" })).toBeInTheDocument();
 
     expect(within(table).getByText("Carlos Ruiz")).toBeInTheDocument();
     expect(within(table).getByText("admin@empresa.com")).toBeInTheDocument();
     expect(within(table).getByText("Administrador")).toBeInTheDocument();
-    expect(within(table).getByText("Activo")).toBeInTheDocument();
 
     expect(within(table).getByText("Ana Pérez")).toBeInTheDocument();
     expect(within(table).getByText("ana.perez@empresa.com")).toBeInTheDocument();
-    expect(within(table).getByText("RR. HH.")).toBeInTheDocument();
     expect(within(table).getByText("Inactivo")).toBeInTheDocument();
+
+    expect(within(table).getByText("Luis Torres")).toBeInTheDocument();
+    expect(within(table).getByText("luis.torres@empresa.com")).toBeInTheDocument();
   });
 
   it("muestra estado vacío cuando no existen usuarios registrados", async () => {
@@ -78,7 +98,7 @@ describe("UsersPage", () => {
     const user = userEvent.setup();
     const secretPassword = "  ClaveSecreta#2026  ";
     const createdUser: UserResponse = {
-      id: 3,
+      id: 4,
       name: "Lucía Gómez",
       email: "lucia.gomez@empresa.com",
       role: "admin",
@@ -246,5 +266,193 @@ describe("UsersPage", () => {
     expect(capturedSignal?.aborted).toBe(false);
     unmount();
     expect(capturedSignal?.aborted).toBe(true);
+  });
+
+  it("desactiva un usuario tras confirmación inline, deshabilita el botón mientras envía y actualiza la fila", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listUsers").mockResolvedValueOnce(SAMPLE_USERS);
+
+    let resolvePatch!: (value: UserResponse) => void;
+    const pendingPatch = new Promise<UserResponse>((resolve) => {
+      resolvePatch = resolve;
+    });
+    const updateSpy = vi.spyOn(api, "updateUser").mockReturnValueOnce(pendingPatch);
+
+    renderUsersPage();
+    await screen.findByText("Luis Torres");
+
+    const luisRow = screen.getByText("Luis Torres").closest("tr")!;
+    await user.click(within(luisRow).getByRole("button", { name: "Desactivar" }));
+
+    // Aún no llama a la API hasta confirmar
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(within(luisRow).getByText(/¿Desactivar cuenta\?/i)).toBeInTheDocument();
+
+    const confirmBtn = within(luisRow).getByRole("button", { name: "Confirmar" });
+    await user.click(confirmBtn);
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      3,
+      { active: false },
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+
+    // Mientras se envía, los botones de la fila están deshabilitados
+    expect(within(luisRow).getByRole("button", { name: /Desactivando/i })).toBeDisabled();
+    expect(within(luisRow).getByRole("button", { name: "Cancelar" })).toBeDisabled();
+
+    resolvePatch({
+      ...SAMPLE_USERS[2]!,
+      active: false,
+    });
+
+    await waitFor(() => {
+      expect(within(luisRow).getByText("Inactivo")).toBeInTheDocument();
+    });
+    expect(within(luisRow).getByRole("button", { name: "Activar" })).toBeEnabled();
+  });
+
+  it("cancela la confirmación inline de desactivación sin llamar al backend", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listUsers").mockResolvedValueOnce(SAMPLE_USERS);
+    const updateSpy = vi.spyOn(api, "updateUser");
+
+    renderUsersPage();
+    await screen.findByText("Luis Torres");
+
+    const luisRow = screen.getByText("Luis Torres").closest("tr")!;
+    await user.click(within(luisRow).getByRole("button", { name: "Desactivar" }));
+    expect(within(luisRow).getByText(/¿Desactivar cuenta\?/i)).toBeInTheDocument();
+
+    await user.click(within(luisRow).getByRole("button", { name: "Cancelar" }));
+
+    expect(within(luisRow).queryByText(/¿Desactivar cuenta\?/i)).not.toBeInTheDocument();
+    expect(within(luisRow).getByRole("button", { name: "Desactivar" })).toBeEnabled();
+    expect(within(luisRow).getByText("Activo")).toBeInTheDocument();
+    expect(updateSpy).not.toHaveBeenCalled();
+  });
+
+  it("activa un usuario inactivo directamente y actualiza la fila con la respuesta del servidor", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listUsers").mockResolvedValueOnce(SAMPLE_USERS);
+
+    let resolvePatch!: (value: UserResponse) => void;
+    const pendingPatch = new Promise<UserResponse>((resolve) => {
+      resolvePatch = resolve;
+    });
+    const updateSpy = vi.spyOn(api, "updateUser").mockReturnValueOnce(pendingPatch);
+
+    renderUsersPage();
+    await screen.findByText("Ana Pérez");
+
+    const anaRow = screen.getByText("Ana Pérez").closest("tr")!;
+    await user.click(within(anaRow).getByRole("button", { name: "Activar" }));
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      2,
+      { active: true },
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(within(anaRow).getByRole("button", { name: /Activando/i })).toBeDisabled();
+
+    resolvePatch({
+      ...SAMPLE_USERS[1]!,
+      active: true,
+    });
+
+    await waitFor(() => {
+      expect(within(anaRow).getByText("Activo")).toBeInTheDocument();
+    });
+    expect(within(anaRow).getByRole("button", { name: "Desactivar" })).toBeEnabled();
+  });
+
+  it("deshabilita el botón de la propia cuenta comparando por email (sin requerir id) y muestra explicación", async () => {
+    vi.spyOn(api, "listUsers").mockResolvedValueOnce(SAMPLE_USERS);
+
+    // Usuario autenticado sin id y con mayúsculas en el email
+    renderUsersPage({
+      email: "Admin@Empresa.com",
+      name: "Carlos Ruiz",
+      role: "admin",
+    });
+
+    await screen.findByText("Carlos Ruiz");
+
+    const selfRow = screen.getByText("Carlos Ruiz").closest("tr")!;
+    const selfBtn = within(selfRow).getByRole("button", { name: "Desactivar" });
+    expect(selfBtn).toBeDisabled();
+    expect(
+      within(selfRow).getByText(/No puedes desactivar tu propia cuenta/i),
+    ).toBeInTheDocument();
+
+    // Otros usuarios siguen habilitados
+    const luisRow = screen.getByText("Luis Torres").closest("tr")!;
+    expect(within(luisRow).getByRole("button", { name: "Desactivar" })).toBeEnabled();
+  });
+
+  it("maneja errores 409, 403, 404, 422 y red caída al actualizar estado, y cancela PATCH con AbortController al desmontar", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listUsers").mockResolvedValueOnce(SAMPLE_USERS);
+
+    let capturedPatchSignal: AbortSignal | undefined;
+    const updateSpy = vi
+      .spyOn(api, "updateUser")
+      .mockRejectedValueOnce(
+        new ApiError(
+          409,
+          "No se puede realizar la operación: el sistema no puede quedar sin administradores activos.",
+        ),
+      )
+      .mockRejectedValueOnce(new ApiError(403, "Forbidden"))
+      .mockRejectedValueOnce(new ApiError(404, "Usuario no encontrado."))
+      .mockRejectedValueOnce(new ApiError(422, "Invalid active value: false"))
+      .mockRejectedValueOnce(new ApiError(0, "No se pudo conectar con el servidor."))
+      .mockImplementationOnce(
+        (_id, _payload, options) =>
+          new Promise<UserResponse>(() => {
+            capturedPatchSignal = options?.signal;
+          }),
+      );
+
+    const { unmount } = renderUsersPage();
+    await screen.findByText("Luis Torres");
+
+    const luisRow = screen.getByText("Luis Torres").closest("tr")!;
+    const anaRow = screen.getByText("Ana Pérez").closest("tr")!;
+
+    // 409: regla del backend (último administrador)
+    await user.click(within(luisRow).getByRole("button", { name: "Desactivar" }));
+    await user.click(within(luisRow).getByRole("button", { name: "Confirmar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /sin administradores activos/i,
+    );
+    expect(within(luisRow).getByText("Activo")).toBeInTheDocument();
+
+    // 403: sin permisos
+    await user.click(within(anaRow).getByRole("button", { name: "Activar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/No tienes permisos/i);
+
+    // 404: usuario no encontrado
+    await user.click(within(anaRow).getByRole("button", { name: "Activar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/no fue encontrado/i);
+
+    // 422: mensaje genérico sin mostrar valores enviados
+    await user.click(within(anaRow).getByRole("button", { name: "Activar" }));
+    const alert422 = await screen.findByRole("alert");
+    expect(alert422).toHaveTextContent(/no cumplen el formato esperado/i);
+    expect(alert422.textContent).not.toContain("false");
+
+    // Red caída
+    await user.click(within(anaRow).getByRole("button", { name: "Activar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /No se pudo conectar con el servidor/i,
+    );
+
+    // AbortController en PATCH al desmontar
+    await user.click(within(anaRow).getByRole("button", { name: "Activar" }));
+    expect(updateSpy).toHaveBeenCalledTimes(6);
+    expect(capturedPatchSignal?.aborted).toBe(false);
+    unmount();
+    expect(capturedPatchSignal?.aborted).toBe(true);
   });
 });
