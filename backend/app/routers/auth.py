@@ -1,25 +1,34 @@
 """
 Rutas de autenticación:
-  POST /api/v1/auth/login
-  GET  /api/v1/auth/me
+  POST  /api/v1/auth/login
+  GET   /api/v1/auth/me
+  PATCH /api/v1/auth/me/password
 """
 from __future__ import annotations
 
+import hmac
 import logging
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.security import (
     _DUMMY_HASH,
     create_access_token,
+    hash_password,
     verify_password,
 )
 from backend.app.db import get_db
 from backend.app.deps import get_current_user
 from backend.app.models import User
-from backend.app.schemas import LoginRequest, MeResponse, TokenResponse
+from backend.app.schemas import (
+    ChangePasswordRequest,
+    LoginRequest,
+    MeResponse,
+    TokenResponse,
+)
+
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger("backend.auth")
@@ -27,6 +36,38 @@ logger = logging.getLogger("backend.auth")
 # Parámetros de bloqueo temporal
 _MAX_FAILED = 5
 _LOCKOUT_MINUTES = 15
+
+
+def _ensure_not_locked(user: User, now: datetime) -> None:
+    """Verifica si la cuenta está bloqueada; si el bloqueo expiró, limpia el estado."""
+    if user.locked_until is not None:
+        lock_time = user.locked_until
+        # Asegurar timezone-aware (SQLite puede devolver naive)
+        if lock_time.tzinfo is None:
+            lock_time = lock_time.replace(tzinfo=timezone.utc)
+        if now < lock_time:
+            remaining = int((lock_time - now).total_seconds() // 60) + 1
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Cuenta bloqueada temporalmente. Intenta en {remaining} minuto(s).",
+            )
+        # El bloqueo expiró; reiniciar contador
+        user.failed_login_attempts = 0
+        user.locked_until = None
+
+
+def _record_failed_attempt(user: User, now: datetime, db: Session) -> None:
+    """Incrementa intentos fallidos y bloquea la cuenta tras _MAX_FAILED fallos."""
+    user.failed_login_attempts += 1
+    if user.failed_login_attempts >= _MAX_FAILED:
+        user.locked_until = now + timedelta(minutes=_LOCKOUT_MINUTES)
+        user.failed_login_attempts = 0
+        logger.warning(
+            "Cuenta bloqueada temporalmente: user_id=%d tras %d intentos fallidos",
+            user.id,
+            _MAX_FAILED,
+        )
+    db.commit()
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -65,34 +106,11 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
 
     # Verificar bloqueo temporal (antes de evaluar password_ok)
     now = datetime.now(timezone.utc)
-    if user.locked_until is not None:
-        lock_time = user.locked_until
-        # Asegurar timezone-aware (SQLite puede devolver naive)
-        if lock_time.tzinfo is None:
-            lock_time = lock_time.replace(tzinfo=timezone.utc)
-        if now < lock_time:
-            remaining = int((lock_time - now).total_seconds() // 60) + 1
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=f"Cuenta bloqueada temporalmente. Intenta en {remaining} minuto(s).",
-            )
-        else:
-            # El bloqueo expiró; reiniciar contador
-            user.failed_login_attempts = 0
-            user.locked_until = None
+    _ensure_not_locked(user, now)
 
     # Comprobar contraseña + estado activo
     if not (password_ok and user.active):
-        user.failed_login_attempts += 1
-        if user.failed_login_attempts >= _MAX_FAILED:
-            user.locked_until = now + timedelta(minutes=_LOCKOUT_MINUTES)
-            user.failed_login_attempts = 0
-            logger.warning(
-                "Cuenta bloqueada temporalmente: user_id=%d tras %d intentos fallidos",
-                user.id,
-                _MAX_FAILED,
-            )
-        db.commit()
+        _record_failed_attempt(user, now, db)
         raise generic_error
 
     # Login exitoso: resetear contador
@@ -117,3 +135,42 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
 def me(current_user: User = Depends(get_current_user)) -> MeResponse:
     """Devuelve los datos del usuario autenticado."""
     return MeResponse.model_validate(current_user)
+
+
+@router.patch("/me/password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(
+    body: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """
+    Permite al usuario autenticado (cualquier rol) cambiar su propia contraseña.
+    - Comparte el contador de intentos fallidos y bloqueo temporal con el login.
+    - Responde 400 si la contraseña actual es incorrecta o si la nueva coincide
+      con la actual.
+    - No registra datos de la petición ni devuelve cuerpo (204).
+    """
+    now = datetime.now(timezone.utc)
+    _ensure_not_locked(current_user, now)
+
+    if not verify_password(body.current_password, current_user.hashed_password):
+        _record_failed_attempt(current_user, now, db)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="La contraseña actual no es correcta",
+        )
+
+    if hmac.compare_digest(
+        body.new_password.encode("utf-8"),
+        body.current_password.encode("utf-8"),
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="La nueva contraseña debe ser distinta de la actual",
+        )
+
+    current_user.hashed_password = hash_password(body.new_password)
+    current_user.failed_login_attempts = 0
+    current_user.locked_until = None
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

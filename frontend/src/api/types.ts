@@ -24,6 +24,11 @@ export interface MeResponse {
   role: UserRole;
 }
 
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
+}
+
 export interface UserResponse {
   id: number;
   email: string;

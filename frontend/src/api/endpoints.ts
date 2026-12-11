@@ -1,5 +1,6 @@
 import { apiRequest } from "./client";
 import type {
+  ChangePasswordRequest,
   DatasetListItem,
   DatasetUploadResponse,
   EmployeeListItem,
@@ -30,6 +31,17 @@ export const api = {
 
   me(): Promise<MeResponse> {
     return apiRequest<MeResponse>("/auth/me");
+  },
+
+  changePassword(
+    payload: ChangePasswordRequest,
+    options?: { signal?: AbortSignal },
+  ): Promise<void> {
+    return apiRequest<void>("/auth/me/password", {
+      method: "PATCH",
+      body: payload,
+      signal: options?.signal,
+    });
   },
 
   // Usuarios (solo admin)

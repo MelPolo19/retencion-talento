@@ -195,5 +195,9 @@ export async function apiRequest<T>(
     throw new ApiError(response.status, detail, csvErrors);
   }
 
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
   return payload as T;
 }

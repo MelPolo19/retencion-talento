@@ -17,6 +17,11 @@ NameStr = Annotated[
     StringConstraints(strip_whitespace=True, min_length=1, max_length=200),
 ]
 
+PasswordStr = Annotated[
+    str,
+    StringConstraints(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH),
+]
+
 
 # ---------------------------------------------------------------------------
 # Auth
@@ -43,6 +48,11 @@ class MeResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
+    new_password: PasswordStr
+
+
 # ---------------------------------------------------------------------------
 # Users
 # ---------------------------------------------------------------------------
@@ -50,9 +60,7 @@ class MeResponse(BaseModel):
 class UserCreate(BaseModel):
     email: EmailStr
     name: NameStr
-    password: str = Field(
-        min_length=PASSWORD_MIN_LENGTH,
-        max_length=PASSWORD_MAX_LENGTH,
+    password: PasswordStr = Field(
         description=f"Mínimo {PASSWORD_MIN_LENGTH}, máximo {PASSWORD_MAX_LENGTH} caracteres",
     )
     role: Literal["admin", "rrhh"] = "rrhh"
@@ -62,11 +70,7 @@ class UserPatch(BaseModel):
     name: Optional[NameStr] = None
     role: Optional[Literal["admin", "rrhh"]] = None
     active: Optional[bool] = None
-    password: Optional[str] = Field(
-        default=None,
-        min_length=PASSWORD_MIN_LENGTH,
-        max_length=PASSWORD_MAX_LENGTH,
-    )
+    password: Optional[PasswordStr] = None
 
     @model_validator(mode="before")
     @classmethod

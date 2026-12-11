@@ -14,6 +14,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Inicio", end: true },
   { to: "/datasets", label: "Cargas CSV" },
   { to: "/usuarios", label: "Usuarios", adminOnly: true },
+  { to: "/cuenta", label: "Mi cuenta" },
 ];
 
 export function AppLayout() {

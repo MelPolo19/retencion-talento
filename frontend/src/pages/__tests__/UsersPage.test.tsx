@@ -455,4 +455,174 @@ describe("UsersPage", () => {
     unmount();
     expect(capturedPatchSignal?.aborted).toBe(true);
   });
+
+  it("deshabilita Restablecer contraseña en la cuenta propia con el aviso hacia Mi cuenta", async () => {
+    vi.spyOn(api, "listUsers").mockResolvedValueOnce(SAMPLE_USERS);
+
+    renderUsersPage();
+    await screen.findByText("Carlos Ruiz");
+
+    const selfRow = screen.getByText("Carlos Ruiz").closest("tr")!;
+    const resetBtn = within(selfRow).getByRole("button", { name: "Restablecer contraseña" });
+    expect(resetBtn).toBeDisabled();
+    expect(
+      within(selfRow).getByText("Usa Mi cuenta para cambiar tu contraseña"),
+    ).toBeInTheDocument();
+
+    // En otros usuarios el botón sí está habilitado
+    const luisRow = screen.getByText("Luis Torres").closest("tr")!;
+    expect(
+      within(luisRow).getByRole("button", { name: "Restablecer contraseña" }),
+    ).toBeEnabled();
+  });
+
+  it("restablece contraseña como admin con un solo formulario inline a la vez, sin trim y sin exponer la clave en el DOM", async () => {
+    const user = userEvent.setup();
+    const secretNewPass = "  TempReset#2026  ";
+    vi.spyOn(api, "listUsers").mockResolvedValueOnce(SAMPLE_USERS);
+
+    let resolveReset!: (value: UserResponse) => void;
+    const pendingReset = new Promise<UserResponse>((resolve) => {
+      resolveReset = resolve;
+    });
+    const updateSpy = vi.spyOn(api, "updateUser").mockReturnValueOnce(pendingReset);
+
+    const { container } = renderUsersPage();
+    await screen.findByText("Luis Torres");
+
+    const anaRow = screen.getByText("Ana Pérez").closest("tr")!;
+    const luisRow = screen.getByText("Luis Torres").closest("tr")!;
+
+    // Abre en Ana y luego en Luis: solo un formulario abierto a la vez
+    await user.click(within(anaRow).getByRole("button", { name: "Restablecer contraseña" }));
+    expect(within(anaRow).getByLabelText(/Nueva contraseña para Ana Pérez/i)).toBeInTheDocument();
+
+    await user.click(within(luisRow).getByRole("button", { name: "Restablecer contraseña" }));
+    expect(
+      within(anaRow).queryByLabelText(/Nueva contraseña para Ana Pérez/i),
+    ).not.toBeInTheDocument();
+
+    const luisInput = within(luisRow).getByLabelText(/Nueva contraseña para Luis Torres/i);
+    expect(luisInput).toHaveAttribute("type", "password");
+    expect(luisInput).toHaveAttribute("minlength", "10");
+    expect(luisInput).toHaveAttribute("maxlength", "128");
+    expect(luisInput).toHaveAttribute("autocomplete", "new-password");
+
+    await user.type(luisInput, secretNewPass);
+    await user.click(within(luisRow).getByRole("button", { name: "Confirmar" }));
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      3,
+      { password: secretNewPass },
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(luisInput).toHaveValue("");
+    expect(within(luisRow).getByRole("button", { name: /Guardando/i })).toBeDisabled();
+    expect(within(luisRow).getByRole("button", { name: "Cancelar" })).toBeDisabled();
+
+    resolveReset(SAMPLE_USERS[2]!);
+
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent(
+      "Contraseña restablecida para Luis Torres. Compártela por un canal seguro.",
+    );
+    expect(
+      within(luisRow).queryByLabelText(/Nueva contraseña para Luis Torres/i),
+    ).not.toBeInTheDocument();
+    expect(container.textContent).not.toContain(secretNewPass);
+    expect(container.textContent).not.toContain(secretNewPass.trim());
+    expect(container.innerHTML).not.toContain(secretNewPass.trim());
+  });
+
+  it("maneja errores 400, 403, 404, 422 sin eco, 429 y red caída al restablecer contraseña, vacía el campo y cancela con AbortController", async () => {
+    const user = userEvent.setup();
+    const secretAttempt = "ClaveResetFallida#2026";
+    vi.spyOn(api, "listUsers").mockResolvedValueOnce(SAMPLE_USERS);
+
+    let capturedSignal: AbortSignal | undefined;
+    const updateSpy = vi
+      .spyOn(api, "updateUser")
+      .mockRejectedValueOnce(new ApiError(400, "Solicitud rechazada por el servidor."))
+      .mockRejectedValueOnce(new ApiError(403, "Forbidden"))
+      .mockRejectedValueOnce(new ApiError(404, "Usuario no encontrado."))
+      .mockRejectedValueOnce(new ApiError(422, `Invalid password: ${secretAttempt}`))
+      .mockRejectedValueOnce(
+        new ApiError(429, "Cuenta bloqueada temporalmente. Intenta en 15 minuto(s)."),
+      )
+      .mockRejectedValueOnce(new ApiError(0, "No se pudo conectar con el servidor."))
+      .mockImplementationOnce(
+        (_id, _payload, options) =>
+          new Promise<UserResponse>(() => {
+            capturedSignal = options?.signal;
+          }),
+      );
+
+    const { container, unmount } = renderUsersPage();
+    await screen.findByText("Luis Torres");
+
+    const luisRow = screen.getByText("Luis Torres").closest("tr")!;
+    await user.click(within(luisRow).getByRole("button", { name: "Restablecer contraseña" }));
+
+    const input = within(luisRow).getByLabelText(/Nueva contraseña para Luis Torres/i);
+    const confirmBtn = within(luisRow).getByRole("button", { name: "Confirmar" });
+
+    // Validación en cliente (corta) no llama a la API y vacía el campo
+    await user.type(input, "corta123");
+    await user.click(confirmBtn);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/al menos 10 caracteres/i);
+    expect(input).toHaveValue("");
+    expect(updateSpy).not.toHaveBeenCalled();
+
+    // 400
+    await user.type(input, secretAttempt);
+    await user.click(confirmBtn);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Solicitud rechazada por el servidor.",
+    );
+    expect(input).toHaveValue("");
+
+    // 403
+    await user.type(input, secretAttempt);
+    await user.click(confirmBtn);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/No tienes permisos/i);
+    expect(input).toHaveValue("");
+
+    // 404
+    await user.type(input, secretAttempt);
+    await user.click(confirmBtn);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/no fue encontrado/i);
+    expect(input).toHaveValue("");
+
+    // 422 sin eco
+    await user.type(input, secretAttempt);
+    await user.click(confirmBtn);
+    const alert422 = await screen.findByRole("alert");
+    expect(alert422).toHaveTextContent(/no cumplen el formato esperado/i);
+    expect(alert422.textContent).not.toContain(secretAttempt);
+    expect(container.textContent).not.toContain(secretAttempt);
+    expect(input).toHaveValue("");
+
+    // 429
+    await user.type(input, secretAttempt);
+    await user.click(confirmBtn);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Cuenta bloqueada temporalmente. Intenta en 15 minuto(s).",
+    );
+    expect(input).toHaveValue("");
+
+    // Red caída
+    await user.type(input, secretAttempt);
+    await user.click(confirmBtn);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /No se pudo conectar con el servidor/i,
+    );
+    expect(input).toHaveValue("");
+
+    // AbortController al desmontar
+    await user.type(input, secretAttempt);
+    await user.click(confirmBtn);
+    expect(capturedSignal?.aborted).toBe(false);
+    unmount();
+    expect(capturedSignal?.aborted).toBe(true);
+  });
 });

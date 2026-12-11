@@ -294,6 +294,26 @@ class TestLogin:
         r = _login(client, "Admin@Test.Com", "adminpass123")
         assert r.status_code == 200
 
+    def test_login_password_mal_formada_422_sin_eco(self, client):
+        """Login con contraseña inválida (>128 chars o tipo incorrecto) → 422 solo con loc/msg/type y sin eco."""
+        long_pass = "L" * (PASSWORD_MAX_LENGTH + 1)
+        r_long = _login(client, "admin@test.com", long_pass)
+        assert r_long.status_code == 422
+        assert long_pass not in r_long.text
+        detail_long = r_long.json()["detail"]
+        assert isinstance(detail_long, list) and len(detail_long) >= 1
+        for err in detail_long:
+            assert set(err.keys()) == {"loc", "msg", "type"}
+
+        # Contraseña mal formada con email inválido no hace eco de la contraseña enviada
+        secret_pass = "clave-secreta-malformada-422"
+        r_bad_email = _login(client, "no-es-email", secret_pass)
+        assert r_bad_email.status_code == 422
+        assert secret_pass not in r_bad_email.text
+        assert "no-es-email" not in r_bad_email.text
+        for err in r_bad_email.json()["detail"]:
+            assert set(err.keys()) == {"loc", "msg", "type"}
+
 
 class TestMe:
     def test_me_sin_token(self, client):
@@ -642,34 +662,44 @@ class TestUsers:
         assert rrhh_user.locked_until is None
 
     def test_contrasena_corta_rechazada(self, client, admin_user):
-        """Contraseña de menos de 10 caracteres → 422."""
+        """Contraseña de menos de 10 caracteres → 422 sin eco del valor enviado."""
         headers = _auth_header(client, "admin@test.com", "adminpass123")
+        short_pass = "corta99"
         r = client.post(
             "/api/v1/users",
             json={
                 "email": "corta@test.com",
                 "name": "Corta",
-                "password": "corta",
+                "password": short_pass,
                 "role": "rrhh",
             },
             headers=headers,
         )
         assert r.status_code == 422
+        assert short_pass not in r.text
+        detail = r.json()["detail"]
+        assert isinstance(detail, list) and len(detail) >= 1
+        for err in detail:
+            assert set(err.keys()) == {"loc", "msg", "type"}
 
     def test_contrasena_larga_rechazada(self, client, admin_user):
-        """Contraseña de más de 128 caracteres → 422."""
+        """Contraseña de más de 128 caracteres → 422 sin eco del valor enviado."""
         headers = _auth_header(client, "admin@test.com", "adminpass123")
+        long_pass = "a" * (PASSWORD_MAX_LENGTH + 1)
         r = client.post(
             "/api/v1/users",
             json={
                 "email": "larga@test.com",
                 "name": "Larga",
-                "password": "a" * (PASSWORD_MAX_LENGTH + 1),
+                "password": long_pass,
                 "role": "rrhh",
             },
             headers=headers,
         )
         assert r.status_code == 422
+        assert long_pass not in r.text
+        for err in r.json()["detail"]:
+            assert set(err.keys()) == {"loc", "msg", "type"}
 
     def test_email_duplicado_rechazado(self, client, admin_user):
         """Intentar crear un usuario con email ya registrado → 409."""
@@ -765,3 +795,232 @@ class TestHealth:
         r = client.get("/health")
         assert r.status_code == 200
         assert r.json() == {"status": "ok"}
+
+
+# ---------------------------------------------------------------------------
+# Tests: Cambio de contraseña propia (PATCH /api/v1/auth/me/password)
+# ---------------------------------------------------------------------------
+
+class TestChangePassword:
+    def _patch_password(
+        self,
+        client: TestClient,
+        current_password: str,
+        new_password: str,
+        headers: dict | None = None,
+    ):
+        return client.patch(
+            "/api/v1/auth/me/password",
+            json={
+                "current_password": current_password,
+                "new_password": new_password,
+            },
+            headers=headers or {},
+        )
+
+    def test_cambio_correcto_y_login(self, client, admin_user, db_session, caplog):
+        """Cambio correcto devuelve 204 sin cuerpo; login funciona con la nueva y falla con la vieja."""
+        headers = _auth_header(client, "admin@test.com", "adminpass123")
+        admin_user.failed_login_attempts = 3
+        db_session.commit()
+
+        old_pass = "adminpass123"
+        new_pass = "nueva_clave_segura_ñ1"
+
+        with caplog.at_level(logging.DEBUG, logger="backend.auth"):
+            r = self._patch_password(client, old_pass, new_pass, headers=headers)
+
+        assert r.status_code == 204
+        assert r.content == b""
+        assert old_pass not in r.text
+        assert new_pass not in r.text
+        assert old_pass not in caplog.text
+        assert new_pass not in caplog.text
+        assert caplog.records == []
+
+        db_session.refresh(admin_user)
+        assert admin_user.failed_login_attempts == 0
+        assert admin_user.locked_until is None
+
+        # Login con la nueva contraseña funciona y con la vieja falla
+        assert _login(client, "admin@test.com", new_pass).status_code == 200
+        assert _login(client, "admin@test.com", old_pass).status_code == 401
+
+    def test_nueva_contrasena_no_se_recorta(self, client, admin_user):
+        """Los espacios al inicio o final de new_password se conservan sin strip."""
+        headers = _auth_header(client, "admin@test.com", "adminpass123")
+        new_pass = "  clave con espacios 1  "
+
+        r = self._patch_password(client, "adminpass123", new_pass, headers=headers)
+        assert r.status_code == 204
+
+        assert _login(client, "admin@test.com", new_pass).status_code == 200
+        assert _login(client, "admin@test.com", new_pass.strip()).status_code == 401
+
+    def test_contrasena_actual_incorrecta_400_e_incrementa_contador(
+        self, client, admin_user, db_session, caplog
+    ):
+        """Contraseña actual incorrecta devuelve 400 (no 401) e incrementa failed_login_attempts."""
+        headers = _auth_header(client, "admin@test.com", "adminpass123")
+        wrong_pass = "equivocada-secreta-99"
+        new_pass = "nueva-clave-valida-99"
+
+        with caplog.at_level(logging.DEBUG, logger="backend.auth"):
+            r = self._patch_password(client, wrong_pass, new_pass, headers=headers)
+
+        assert r.status_code == 400
+        assert r.json() == {"detail": "La contraseña actual no es correcta"}
+        assert wrong_pass not in r.text
+        assert new_pass not in r.text
+        assert caplog.records == []
+
+        db_session.refresh(admin_user)
+        assert admin_user.failed_login_attempts == 1
+        assert admin_user.locked_until is None
+
+    def test_cinco_fallos_seguidos_bloquean_y_devuelven_429(
+        self, client, admin_user, db_session, caplog
+    ):
+        """5 fallos seguidos bloquean la cuenta (compartido con login) y responden 429."""
+        headers = _auth_header(client, "admin@test.com", "adminpass123")
+        wrong_pass = "mala-clave-secreta-1"
+        new_pass = "nueva-clave-valida-1"
+
+        with caplog.at_level(logging.WARNING, logger="backend.auth"):
+            for _ in range(5):
+                r = self._patch_password(client, wrong_pass, new_pass, headers=headers)
+                assert r.status_code == 400
+                assert wrong_pass not in r.text
+                assert new_pass not in r.text
+
+            db_session.refresh(admin_user)
+            assert admin_user.locked_until is not None
+            assert admin_user.failed_login_attempts == 0
+
+            # Incluso con la contraseña actual correcta, responde 429 mientras esté bloqueada
+            r_locked = self._patch_password(client, "adminpass123", new_pass, headers=headers)
+            assert r_locked.status_code == 429
+            assert "bloqueada" in r_locked.json()["detail"].lower()
+            assert "adminpass123" not in r_locked.text
+            assert new_pass not in r_locked.text
+
+            assert (
+                f"Cuenta bloqueada temporalmente: user_id={admin_user.id} tras 5 intentos fallidos"
+                in caplog.text
+            )
+            assert wrong_pass not in caplog.text
+            assert new_pass not in caplog.text
+            assert "adminpass123" not in caplog.text
+            assert admin_user.email not in caplog.text
+
+        # El login también refleja el mismo bloqueo
+        r_login = _login(client, "admin@test.com", "adminpass123")
+        assert r_login.status_code == 429
+
+    def test_contador_compartido_entre_login_y_cambio_contrasena(
+        self, client, admin_user, db_session
+    ):
+        """Fallos previos en login se suman a los fallos en PATCH /me/password."""
+        headers = _auth_header(client, "admin@test.com", "adminpass123")
+
+        # 3 fallos en login + 2 fallos en cambio de contraseña = 5 → bloqueo
+        for _ in range(3):
+            assert _login(client, "admin@test.com", "mal-login-pass").status_code == 401
+        for _ in range(2):
+            r = self._patch_password(client, "mal-patch-pass", "nueva-clave-1234", headers=headers)
+            assert r.status_code == 400
+
+        db_session.refresh(admin_user)
+        assert admin_user.locked_until is not None
+
+        r_blocked = self._patch_password(client, "adminpass123", "nueva-clave-1234", headers=headers)
+        assert r_blocked.status_code == 429
+
+    def test_nueva_igual_a_la_actual_400(self, client, admin_user, db_session):
+        """Si new_password coincide con la actual → 400 sin eco y sin contar como fallo."""
+        headers = _auth_header(client, "admin@test.com", "adminpass123")
+        same_pass = "adminpass123"
+
+        r = self._patch_password(client, same_pass, same_pass, headers=headers)
+        assert r.status_code == 400
+        assert r.json() == {"detail": "La nueva contraseña debe ser distinta de la actual"}
+        assert same_pass not in r.text
+
+        db_session.refresh(admin_user)
+        assert admin_user.failed_login_attempts == 0
+
+    def test_nueva_corta_o_larga_422_sin_eco(self, client, admin_user):
+        """new_password < 10 o > 128 chars → 422 sin eco de ninguna contraseña enviada."""
+        headers = _auth_header(client, "admin@test.com", "adminpass123")
+        short_pass = "corta1234"
+        long_pass = "Z" * (PASSWORD_MAX_LENGTH + 1)
+
+        r_short = self._patch_password(client, "adminpass123", short_pass, headers=headers)
+        assert r_short.status_code == 422
+        assert short_pass not in r_short.text
+        assert "adminpass123" not in r_short.text
+        for err in r_short.json()["detail"]:
+            assert set(err.keys()) == {"loc", "msg", "type"}
+
+        r_long = self._patch_password(client, "adminpass123", long_pass, headers=headers)
+        assert r_long.status_code == 422
+        assert long_pass not in r_long.text
+        assert "adminpass123" not in r_long.text
+        for err in r_long.json()["detail"]:
+            assert set(err.keys()) == {"loc", "msg", "type"}
+
+        # Campo faltante tampoco hace eco de current_password
+        r_missing = client.patch(
+            "/api/v1/auth/me/password",
+            json={"current_password": "adminpass123"},
+            headers=headers,
+        )
+        assert r_missing.status_code == 422
+        assert "adminpass123" not in r_missing.text
+        for err in r_missing.json()["detail"]:
+            assert set(err.keys()) == {"loc", "msg", "type"}
+
+    def test_sin_token_401(self, client):
+        """Sin token → 401 con WWW-Authenticate: Bearer."""
+        r = self._patch_password(client, "adminpass123", "nueva-clave-1234")
+        assert r.status_code == 401
+        assert r.headers.get("www-authenticate") == "Bearer"
+        assert "adminpass123" not in r.text
+        assert "nueva-clave-1234" not in r.text
+
+    def test_usuario_inactivo_no_puede_cambiar_contrasena(self, client, rrhh_user, db_session):
+        """Un usuario desactivado tras emitir el token no puede cambiar su contraseña (401)."""
+        headers = _auth_header(client, "rrhh@test.com", "rrhhpass123")
+        original_hash = rrhh_user.hashed_password
+
+        rrhh_user.active = False
+        db_session.commit()
+
+        r = self._patch_password(client, "rrhhpass123", "nueva-clave-rrhh1", headers=headers)
+        assert r.status_code == 401
+        assert "rrhhpass123" not in r.text
+        assert "nueva-clave-rrhh1" not in r.text
+
+        db_session.refresh(rrhh_user)
+        assert rrhh_user.hashed_password == original_hash
+
+    def test_rrhh_cambia_su_contrasena_sin_afectar_otros_usuarios(
+        self, client, admin_user, rrhh_user, db_session
+    ):
+        """Un usuario rrhh puede cambiar su propia contraseña y no altera la de otros usuarios."""
+        admin_hash_before = admin_user.hashed_password
+        headers = _auth_header(client, "rrhh@test.com", "rrhhpass123")
+        new_rrhh_pass = "rrhh_nueva_clave_99"
+
+        r = self._patch_password(client, "rrhhpass123", new_rrhh_pass, headers=headers)
+        assert r.status_code == 204
+        assert r.content == b""
+
+        # rrhh inicia sesión con la nueva y falla con la vieja
+        assert _login(client, "rrhh@test.com", new_rrhh_pass).status_code == 200
+        assert _login(client, "rrhh@test.com", "rrhhpass123").status_code == 401
+
+        # admin no se vio afectado
+        db_session.refresh(admin_user)
+        assert admin_user.hashed_password == admin_hash_before
+        assert _login(client, "admin@test.com", "adminpass123").status_code == 200

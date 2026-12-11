@@ -221,4 +221,39 @@ describe("API client", () => {
     expect(caughtError).toBe(abortError);
     expect(caughtError).not.toBeInstanceOf(ApiError);
   });
+
+  it("soporta respuestas 204 sin cuerpo en api.changePassword sin fallar al leer JSON", async () => {
+    setStoredToken("token-valido-204");
+    const controller = new AbortController();
+
+    const empty204 = new Response(null, {
+      status: 204,
+      headers: { "Content-Type": "application/json" },
+    });
+    const jsonSpy = vi.spyOn(empty204, "json");
+    fetchMock.mockResolvedValueOnce(empty204);
+
+    const result = await api.changePassword(
+      {
+        current_password: "ActualPassword123",
+        new_password: "NuevaPassword123",
+      },
+      { signal: controller.signal },
+    );
+
+    expect(result).toBeUndefined();
+    expect(jsonSpy).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toMatch(/\/auth\/me\/password$/);
+    expect(init?.method).toBe("PATCH");
+    expect(init?.signal).toBe(controller.signal);
+    const headers = new Headers(init?.headers);
+    expect(headers.get("Authorization")).toBe("Bearer token-valido-204");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      current_password: "ActualPassword123",
+      new_password: "NuevaPassword123",
+    });
+  });
 });
