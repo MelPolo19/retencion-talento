@@ -84,8 +84,10 @@ export const api = {
     });
   },
 
-  listDatasets(): Promise<DatasetListItem[]> {
-    return apiRequest<DatasetListItem[]>("/datasets");
+  listDatasets(options?: { signal?: AbortSignal }): Promise<DatasetListItem[]> {
+    return apiRequest<DatasetListItem[]>("/datasets", {
+      signal: options?.signal,
+    });
   },
 
   // Predicción y riesgo (HU13, HU15)
@@ -167,7 +169,9 @@ export const api = {
   },
 
   // Utilidades
-  getModelInfo(): Promise<ModelInfoResponse> {
-    return apiRequest<ModelInfoResponse>("/model/info");
+  getModelInfo(options?: { signal?: AbortSignal }): Promise<ModelInfoResponse> {
+    return apiRequest<ModelInfoResponse>("/model/info", {
+      signal: options?.signal,
+    });
   },
 };

@@ -80,6 +80,7 @@ describe("LoginPage", () => {
     });
 
     vi.spyOn(api, "login").mockReturnValueOnce(pendingLogin);
+    vi.spyOn(api, "listDatasets").mockResolvedValueOnce([]);
 
     renderLoginApp();
 
@@ -100,7 +101,7 @@ describe("LoginPage", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("heading", { name: /Bienvenido, María López/i }),
+        screen.getByRole("heading", { name: /Panel de riesgo de renuncia/i }),
       ).toBeInTheDocument();
     });
 
