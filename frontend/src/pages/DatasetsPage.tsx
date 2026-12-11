@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import {
   api,
   isApiError,
@@ -408,24 +409,32 @@ export function DatasetsPage() {
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => void handlePredict(dataset.id)}
-                      disabled={isPredicting}
-                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {isPredicting ? (
-                        <>
-                          <span
-                            aria-hidden="true"
-                            className="h-4 w-4 animate-spin rounded-full border-2 border-brand-ink border-t-transparent"
-                          />
-                          Calculando…
-                        </>
-                      ) : (
-                        "Calcular riesgo"
-                      )}
-                    </button>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <Link
+                        to={`/datasets/${dataset.id}/employees`}
+                        className="inline-flex items-center justify-center rounded-lg border border-brand bg-surface px-4 py-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft"
+                      >
+                        Ver empleados
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => void handlePredict(dataset.id)}
+                        disabled={isPredicting}
+                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {isPredicting ? (
+                          <>
+                            <span
+                              aria-hidden="true"
+                              className="h-4 w-4 animate-spin rounded-full border-2 border-brand-ink border-t-transparent"
+                            />
+                            Calculando…
+                          </>
+                        ) : (
+                          "Calcular riesgo"
+                        )}
+                      </button>
+                    </div>
                   </div>
 
                   {predictionError && (

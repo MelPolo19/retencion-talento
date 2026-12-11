@@ -3,6 +3,8 @@ import { AuthProvider } from "./auth/AuthContext";
 import { ProtectedRoute } from "./auth/ProtectedRoute";
 import { AppLayout } from "./components/AppLayout";
 import { DatasetsPage } from "./pages/DatasetsPage";
+import { EmployeeDetailPage } from "./pages/EmployeeDetailPage";
+import { EmployeesPage } from "./pages/EmployeesPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { UsersPage } from "./pages/UsersPage";
@@ -21,6 +23,11 @@ export function AppRoutes() {
       >
         <Route path="/" element={<HomePage />} />
         <Route path="/datasets" element={<DatasetsPage />} />
+        <Route path="/datasets/:datasetId/employees" element={<EmployeesPage />} />
+        <Route
+          path="/datasets/:datasetId/employees/:employeeId"
+          element={<EmployeeDetailPage />}
+        />
         <Route
           path="/usuarios"
           element={

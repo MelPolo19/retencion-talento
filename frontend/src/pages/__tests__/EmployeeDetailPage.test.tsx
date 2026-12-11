@@ -1,0 +1,381 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  api,
+  ApiError,
+  type EmployeeRiskDetailResponse,
+  type RecommendationResponse,
+} from "../../api";
+import { EmployeeDetailPage } from "../EmployeeDetailPage";
+
+vi.mock("recharts", async () => {
+  const actual = await vi.importActual<typeof import("recharts")>("recharts");
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children }: { children: ReactNode }) => (
+      <div style={{ width: 500, height: 256 }}>
+        {isValidElement(children)
+          ? cloneElement(children as ReactElement<{ width?: number; height?: number }>, {
+              width: 500,
+              height: 256,
+            })
+          : children}
+      </div>
+    ),
+  };
+});
+
+function renderEmployeeDetailPage(initialEntry = "/datasets/7/employees/1052") {
+  return render(
+    <MemoryRouter
+      initialEntries={[initialEntry]}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <Routes>
+        <Route
+          path="/datasets/:datasetId/employees/:employeeId"
+          element={<EmployeeDetailPage />}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+const SAMPLE_RISK_DETAIL: EmployeeRiskDetailResponse = {
+  employee_id: 1052,
+  dataset_id: 7,
+  probability: 0.41,
+  threshold: 0.19,
+  at_risk: true,
+  model_version: "1",
+  factors: [
+    {
+      factor: "Horas extra",
+      variable: "OverTime",
+      valor: "Yes",
+      impacto: 0.1432,
+      direccion: "aumenta el riesgo",
+      actionable: true,
+    },
+    {
+      factor: "Ingreso mensual",
+      variable: "MonthlyIncome",
+      valor: 2800,
+      impacto: 0.081,
+      direccion: "aumenta el riesgo",
+      actionable: true,
+    },
+    {
+      factor: "Años de experiencia",
+      variable: "TotalWorkingYears",
+      valor: 3,
+      impacto: 0.06,
+      direccion: "aumenta el riesgo",
+      actionable: false,
+    },
+    {
+      factor: "Satisfacción laboral",
+      variable: "JobSatisfaction",
+      valor: 2,
+      impacto: 0.044,
+      direccion: "aumenta el riesgo",
+      actionable: true,
+    },
+    {
+      factor: "Opciones de acciones",
+      variable: "StockOptionLevel",
+      valor: 2,
+      impacto: -0.02,
+      direccion: "reduce el riesgo",
+      actionable: true,
+    },
+  ],
+};
+
+const SAMPLE_RECOMMENDATION: RecommendationResponse = {
+  id: 33,
+  employee_id: 1052,
+  dataset_id: 7,
+  status: "pendiente",
+  comment: null,
+  prompt_version: "plan_retencion_v1",
+  llm_model: "gemini-3.1-flash-lite",
+  created_at: "2026-11-20T12:00:00Z",
+  resumen: "El colaborador presenta un riesgo elevado impulsado por horas extra.",
+  nivel_riesgo: "alto",
+  acciones: [
+    {
+      factor: "OverTime",
+      accion: "Revisar la carga de trabajo y reducir las horas extra.",
+      prioridad: "alta",
+      plazo: "30 dias",
+      justificacion: "Las horas extra son el principal factor de riesgo.",
+    },
+  ],
+  advertencias: ["Es una estimación estadística; la decisión final es de RR. HH."],
+};
+
+describe("EmployeeDetailPage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("muestra probabilidad, umbral, estado en riesgo y los 5 factores SHAP con diferenciación textual", async () => {
+    vi.spyOn(api, "getEmployeeRisk").mockResolvedValueOnce(SAMPLE_RISK_DETAIL);
+    vi.spyOn(api, "listRecommendations").mockResolvedValueOnce([]);
+
+    renderEmployeeDetailPage();
+
+    expect(await screen.findByText("41.0 %")).toBeInTheDocument();
+    expect(screen.getByText(/19\.0 %/)).toBeInTheDocument();
+    expect(screen.getAllByText("Riesgo elevado").length).toBeGreaterThanOrEqual(2);
+
+    expect(screen.getAllByText("Horas extra").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Opciones de acciones").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Aumenta el riesgo").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Reduce el riesgo").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("+14.3 pts")).toBeInTheDocument();
+    expect(screen.getByText("−2.0 pts")).toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      status: 409,
+      detail: "El empleado no supera el umbral de riesgo",
+      expectedPattern: /no está en riesgo/i,
+    },
+    {
+      status: 422,
+      detail: "Sin factores sobre los que se pueda actuar",
+      expectedPattern: /no hay factores accionables/i,
+    },
+    {
+      status: 502,
+      detail: "No se pudo generar un plan válido",
+      expectedPattern: /generador de planes falló.*reintentar/i,
+    },
+    {
+      status: 503,
+      detail: "Servicio de IA no disponible",
+      expectedPattern: /servicio de IA no está disponible/i,
+    },
+  ])(
+    "traduce el error HTTP $status al generar plan a un mensaje claro y distinto",
+    async ({ status, detail, expectedPattern }) => {
+      const user = userEvent.setup();
+      vi.spyOn(api, "getEmployeeRisk").mockResolvedValueOnce(SAMPLE_RISK_DETAIL);
+      vi.spyOn(api, "listRecommendations").mockResolvedValueOnce([]);
+      vi.spyOn(api, "createRecommendation").mockRejectedValueOnce(
+        new ApiError(status, detail),
+      );
+
+      renderEmployeeDetailPage();
+
+      const generateBtn = await screen.findByRole("button", { name: "Generar plan" });
+      await user.click(generateBtn);
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(expectedPattern);
+    },
+  );
+
+  it("deshabilita el botón Generar plan mientras está en curso y muestra el indicador de espera", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "getEmployeeRisk").mockResolvedValueOnce(SAMPLE_RISK_DETAIL);
+    vi.spyOn(api, "listRecommendations").mockResolvedValueOnce([]);
+
+    let resolveCreate!: (value: RecommendationResponse) => void;
+    const createSpy = vi.spyOn(api, "createRecommendation").mockImplementationOnce(
+      () =>
+        new Promise<RecommendationResponse>((resolve) => {
+          resolveCreate = resolve;
+        }),
+    );
+
+    renderEmployeeDetailPage();
+
+    const generateBtn = await screen.findByRole("button", { name: "Generar plan" });
+    await user.click(generateBtn);
+
+    expect(generateBtn).toBeDisabled();
+    expect(
+      screen.getByText("Generando plan, puede tardar hasta un minuto"),
+    ).toBeInTheDocument();
+
+    // Un segundo intento mientras genera no dispara otra petición
+    await user.click(generateBtn);
+    expect(createSpy).toHaveBeenCalledTimes(1);
+
+    resolveCreate(SAMPLE_RECOMMENDATION);
+
+    expect(
+      await screen.findByText("Plan de retención generado correctamente."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(SAMPLE_RECOMMENDATION.resumen)).toBeInTheDocument();
+    expect(
+      screen.queryByText("Generando plan, puede tardar hasta un minuto"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("envía PATCH con comentario y estado (aplicado y descartado) y valida límite de 1000 caracteres antes de enviar", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "getEmployeeRisk").mockResolvedValueOnce(SAMPLE_RISK_DETAIL);
+    vi.spyOn(api, "listRecommendations").mockResolvedValueOnce([SAMPLE_RECOMMENDATION]);
+
+    const patchSpy = vi
+      .spyOn(api, "updateRecommendation")
+      .mockResolvedValueOnce({
+        ...SAMPLE_RECOMMENDATION,
+        status: "aplicado",
+        comment: "Se acordó reducir horas extra con gerencia.",
+      })
+      .mockResolvedValueOnce({
+        ...SAMPLE_RECOMMENDATION,
+        status: "descartado",
+        comment: "Descartado por cambio de área.",
+      });
+
+    renderEmployeeDetailPage();
+
+    const commentBox = await screen.findByLabelText(/Comentario opcional/i);
+
+    // 1. Validación de >1000 caracteres antes de enviar
+    fireEvent.change(commentBox, { target: { value: "a".repeat(1001) } });
+    await user.click(screen.getByRole("button", { name: "Marcar como aplicado" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /no puede superar los 1000 caracteres/i,
+    );
+    expect(patchSpy).not.toHaveBeenCalled();
+
+    // 2. PATCH válido como aplicado con comentario
+    fireEvent.change(commentBox, {
+      target: { value: "  Se acordó reducir horas extra con gerencia.  " },
+    });
+    await user.click(screen.getByRole("button", { name: "Marcar como aplicado" }));
+
+    await waitFor(() => {
+      expect(patchSpy).toHaveBeenNthCalledWith(
+        1,
+        33,
+        {
+          status: "aplicado",
+          comment: "Se acordó reducir horas extra con gerencia.",
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+    expect(await screen.findByText("Plan marcado como aplicado.")).toBeInTheDocument();
+    expect(screen.getByText("Aplicado")).toBeInTheDocument();
+
+    // 3. PATCH válido como descartado
+    fireEvent.change(commentBox, {
+      target: { value: "Descartado por cambio de área." },
+    });
+    await user.click(screen.getByRole("button", { name: "Descartar" }));
+
+    await waitFor(() => {
+      expect(patchSpy).toHaveBeenNthCalledWith(
+        2,
+        33,
+        {
+          status: "descartado",
+          comment: "Descartado por cambio de área.",
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+    expect(await screen.findByText("Plan marcado como descartado.")).toBeInTheDocument();
+    expect(screen.getByText("Descartado")).toBeInTheDocument();
+  });
+
+  it("muestra <script> y <img onerror> del LLM como texto plano y nunca expone raw_response ni input_snapshot", async () => {
+    const scriptPayload = '<script>alert("xss")</script>';
+    const imgPayload = '<img src=x onerror="alert(1)">';
+
+    const recommendationWithExtraInternalFields = {
+      ...SAMPLE_RECOMMENDATION,
+      resumen: `Resumen seguro: ${scriptPayload}`,
+      acciones: [
+        {
+          factor: "OverTime",
+          accion: `Acción sugerida: ${imgPayload}`,
+          prioridad: "alta" as const,
+          plazo: "30 dias" as const,
+          justificacion: `Justificación: ${scriptPayload}`,
+        },
+      ],
+      advertencias: [`Aviso: ${imgPayload}`],
+      comment: `Nota: ${scriptPayload}`,
+      raw_response: "CONTENIDO_INTERNO_RAW_RESPONSE_NO_MOSTRAR",
+      input_snapshot: { secret_internal_snapshot: "NO_MOSTRAR_SNAPSHOT" },
+    } as RecommendationResponse;
+
+    vi.spyOn(api, "getEmployeeRisk").mockResolvedValueOnce(SAMPLE_RISK_DETAIL);
+    vi.spyOn(api, "listRecommendations").mockResolvedValueOnce([
+      recommendationWithExtraInternalFields,
+    ]);
+
+    const { container } = renderEmployeeDetailPage();
+
+    expect(
+      await screen.findByText(`Resumen seguro: ${scriptPayload}`),
+    ).toBeInTheDocument();
+    expect(screen.getByText(`Acción sugerida: ${imgPayload}`)).toBeInTheDocument();
+    expect(screen.getByText(`Justificación: ${scriptPayload}`)).toBeInTheDocument();
+    expect(screen.getByText(`Aviso: ${imgPayload}`)).toBeInTheDocument();
+    expect(
+      screen.getAllByText(`Nota: ${scriptPayload}`).length,
+    ).toBeGreaterThanOrEqual(1);
+
+    // Ningún nodo HTML inyectado
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+
+    // Nunca renderiza raw_response ni input_snapshot
+    expect(
+      screen.queryByText(/CONTENIDO_INTERNO_RAW_RESPONSE_NO_MOSTRAR/i),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/NO_MOSTRAR_SNAPSHOT/i)).not.toBeInTheDocument();
+  });
+
+  it("aborta peticiones en vuelo al desmontar e ignora AbortError sin mostrar error", async () => {
+    let riskSignal: AbortSignal | undefined;
+    let recsSignal: AbortSignal | undefined;
+
+    vi.spyOn(api, "getEmployeeRisk").mockImplementationOnce(
+      (_empId, _dsId, options) =>
+        new Promise((_resolve, reject) => {
+          riskSignal = options?.signal;
+          options?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    );
+
+    vi.spyOn(api, "listRecommendations").mockImplementationOnce(
+      (_empId, _dsId, options) =>
+        new Promise((_resolve, reject) => {
+          recsSignal = options?.signal;
+          options?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    );
+
+    const errSpy = vi.spyOn(console, "error");
+    const { unmount } = renderEmployeeDetailPage();
+
+    expect(riskSignal?.aborted).toBe(false);
+    expect(recsSignal?.aborted).toBe(false);
+
+    unmount();
+
+    expect(riskSignal?.aborted).toBe(true);
+    expect(recsSignal?.aborted).toBe(true);
+    expect(errSpy).not.toHaveBeenCalled();
+  });
+});
