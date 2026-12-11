@@ -1,0 +1,184 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, ApiError } from "../../api";
+import { MAX_CSV_SIZE_BYTES, validateCsvFile } from "../../utils/csvValidation";
+import { DatasetsPage } from "../DatasetsPage";
+
+function renderDatasetsPage() {
+  return render(
+    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <DatasetsPage />
+    </MemoryRouter>,
+  );
+}
+
+describe("validateCsvFile", () => {
+  it("rechaza archivos sin extensión .csv", () => {
+    const file = new File(["hola"], "empleados.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const result = validateCsvFile(file);
+    expect(result.valid).toBe(false);
+    expect(result.error).toMatch(/\.csv/i);
+  });
+
+  it("rechaza archivos vacíos", () => {
+    const file = new File([], "vacio.csv", { type: "text/csv" });
+    const result = validateCsvFile(file);
+    expect(result.valid).toBe(false);
+    expect(result.error).toMatch(/vacío/i);
+  });
+
+  it("rechaza archivos mayores a 5 MB", () => {
+    const oversized = new File([new Uint8Array(MAX_CSV_SIZE_BYTES + 1)], "grande.csv", {
+      type: "text/csv",
+    });
+    const result = validateCsvFile(oversized);
+    expect(result.valid).toBe(false);
+    expect(result.error).toMatch(/5 MB/i);
+  });
+
+  it("acepta un archivo .csv válido dentro del límite de tamaño", () => {
+    const validFile = new File(["EmployeeNumber\n101"], "empleados.csv", {
+      type: "text/csv",
+    });
+    expect(validateCsvFile(validFile)).toEqual({ valid: true });
+  });
+});
+
+describe("DatasetsPage", () => {
+  beforeEach(() => {
+    vi.spyOn(api, "listDatasets").mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("valida en cliente extensión y tamaño máximo de 5 MB sin llamar a la API", async () => {
+    const uploadSpy = vi.spyOn(api, "uploadDataset");
+    renderDatasetsPage();
+
+    await waitFor(() => {
+      expect(screen.getByText(/No hay cargas registradas todavía/i)).toBeInTheDocument();
+    });
+
+    const input = screen.getByLabelText(/Archivo CSV de colaboradores/i);
+
+    // 1. Extensión no permitida (.txt)
+    const badExtFile = new File(["contenido"], "empleados.txt", { type: "text/plain" });
+    fireEvent.change(input, { target: { files: [badExtFile] } });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Solo se permiten archivos con extensión .csv.",
+    );
+    expect(screen.getByRole("button", { name: "Subir archivo CSV" })).toBeDisabled();
+
+    // 2. Tamaño superior a 5 MB
+    const bigFile = new File([new Uint8Array(MAX_CSV_SIZE_BYTES + 10)], "grande.csv", {
+      type: "text/csv",
+    });
+    fireEvent.change(input, { target: { files: [bigFile] } });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/5 MB/i);
+    expect(screen.getByRole("button", { name: "Subir archivo CSV" })).toBeDisabled();
+    expect(uploadSpy).not.toHaveBeenCalled();
+  });
+
+  it("muestra la tabla de errores (máx. 20) cuando el backend responde 400", async () => {
+    const user = userEvent.setup();
+    const errors = Array.from({ length: 25 }, (_, i) => ({
+      row: i + 2,
+      column: "OverTime",
+      message: `valor inválido en fila ${i + 2}`,
+    }));
+
+    vi.spyOn(api, "uploadDataset").mockRejectedValueOnce(
+      new ApiError(400, "El archivo CSV contiene errores de validación.", errors),
+    );
+
+    renderDatasetsPage();
+    await waitFor(() => {
+      expect(screen.getByText(/No hay cargas registradas todavía/i)).toBeInTheDocument();
+    });
+
+    const input = screen.getByLabelText(/Archivo CSV de colaboradores/i);
+    const validFile = new File(["EmployeeNumber,OverTime\n1,X"], "errores.csv", {
+      type: "text/csv",
+    });
+    fireEvent.change(input, { target: { files: [validFile] } });
+
+    await user.click(screen.getByRole("button", { name: "Subir archivo CSV" }));
+
+    expect(
+      await screen.findByText("El archivo CSV contiene errores de validación."),
+    ).toBeInTheDocument();
+
+    const rows = screen.getAllByRole("row");
+    // 1 fila de encabezado + 20 filas de error máximo
+    expect(rows).toHaveLength(21);
+    expect(screen.getByText("valor inválido en fila 2")).toBeInTheDocument();
+    expect(screen.queryByText("valor inválido en fila 22")).not.toBeInTheDocument();
+  });
+
+  it("muestra el resultado de la subida y permite ejecutar Calcular riesgo", async () => {
+    const user = userEvent.setup();
+    const listSpy = vi.spyOn(api, "listDatasets");
+    listSpy
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: 7,
+          filename: "nomina_nov.csv",
+          rows: 120,
+          created_at: "2026-11-20T10:00:00Z",
+        },
+      ]);
+
+    vi.spyOn(api, "uploadDataset").mockResolvedValueOnce({
+      id: 7,
+      filename: "nomina_nov.csv",
+      rows: 120,
+      created_at: "2026-11-20T10:00:00Z",
+      warnings: ["Se ignoraron columnas sensibles del archivo"],
+    });
+
+    vi.spyOn(api, "predictDataset").mockResolvedValueOnce({
+      dataset_id: 7,
+      employees: 120,
+      at_risk: 31,
+      model_version: "1",
+      threshold: 0.19,
+    });
+
+    renderDatasetsPage();
+    await waitFor(() => {
+      expect(screen.getByText(/No hay cargas registradas todavía/i)).toBeInTheDocument();
+    });
+
+    const input = screen.getByLabelText(/Archivo CSV de colaboradores/i);
+    const csvFile = new File(["EmployeeNumber\n101"], "nomina_nov.csv", {
+      type: "text/csv",
+    });
+    fireEvent.change(input, { target: { files: [csvFile] } });
+
+    await user.click(screen.getByRole("button", { name: "Subir archivo CSV" }));
+
+    expect(
+      await screen.findByText(/Archivo cargado correctamente: nomina_nov\.csv/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Se ignoraron columnas sensibles del archivo"),
+    ).toBeInTheDocument();
+
+    const predictButton = await screen.findByRole("button", { name: "Calcular riesgo" });
+    await user.click(predictButton);
+
+    expect(await screen.findByText("31")).toBeInTheDocument();
+    expect(screen.getByText("v1")).toBeInTheDocument();
+    expect(screen.getByText(/0\.19/)).toBeInTheDocument();
+    expect(api.predictDataset).toHaveBeenCalledWith(7);
+  });
+});

@@ -1,0 +1,147 @@
+/**
+ * Tipos del contrato de la API (docs/api.md).
+ * Los nombres de campo coinciden exactamente con el backend FastAPI.
+ */
+
+export type UserRole = "admin" | "rrhh";
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  access_token: string;
+  token_type: "bearer";
+  role: UserRole;
+  name: string;
+}
+
+export interface MeResponse {
+  id: number;
+  email: string;
+  name: string;
+  role: UserRole;
+}
+
+export interface UserResponse {
+  id: number;
+  email: string;
+  name: string;
+  role: UserRole;
+  active: boolean;
+  created_at: string;
+}
+
+export interface UserCreateRequest {
+  email: string;
+  name: string;
+  password: string;
+  role: UserRole;
+}
+
+export interface UserPatchRequest {
+  name?: string;
+  role?: UserRole;
+  active?: boolean;
+  password?: string;
+}
+
+export interface CsvValidationError {
+  row: number;
+  column: string;
+  message: string;
+}
+
+export interface DatasetUploadResponse {
+  id: number;
+  filename: string;
+  rows: number;
+  created_at: string;
+  warnings: string[];
+}
+
+export interface DatasetListItem {
+  id: number;
+  filename: string;
+  rows: number;
+  created_at: string;
+}
+
+export interface PredictionResponse {
+  dataset_id: number;
+  employees: number;
+  at_risk: number;
+  model_version: string;
+  threshold: number;
+}
+
+export type EmployeeRiskFilter = "alto" | "bajo";
+export type EmployeeSortOption = "probability" | "-probability";
+
+export interface EmployeeListItem {
+  employee_id: number;
+  job_role: string;
+  department: string;
+  probability: number | null;
+  at_risk: boolean | null;
+}
+
+export interface RiskFactor {
+  factor: string;
+  variable: string;
+  valor: string | number | boolean | null;
+  impacto: number;
+  direccion: string;
+  actionable: boolean;
+}
+
+export interface EmployeeRiskDetailResponse {
+  employee_id: number;
+  dataset_id: number;
+  probability: number;
+  threshold: number;
+  at_risk: boolean;
+  model_version: string;
+  factors: RiskFactor[];
+}
+
+export type RecommendationRiskLevel = "alto" | "medio";
+export type RecommendationPriority = "alta" | "media" | "baja";
+export type RecommendationTimeframe = "30 dias" | "60 dias" | "90 dias";
+export type RecommendationStatus = "pendiente" | "aplicado" | "descartado";
+
+export interface RecommendationAction {
+  factor: string;
+  accion: string;
+  prioridad: RecommendationPriority;
+  plazo: RecommendationTimeframe;
+  justificacion: string;
+}
+
+export interface RecommendationResponse {
+  id: number;
+  employee_id: number;
+  dataset_id: number;
+  status: RecommendationStatus;
+  comment: string | null;
+  prompt_version: string;
+  llm_model: string;
+  created_at: string;
+  resumen: string;
+  nivel_riesgo: RecommendationRiskLevel;
+  acciones: RecommendationAction[];
+  advertencias: string[];
+}
+
+export interface RecommendationUpdateRequest {
+  status: "aplicado" | "descartado";
+  comment?: string | null;
+}
+
+export interface ModelInfoResponse {
+  version: string;
+  threshold: number;
+  variant: string | null;
+  trained_at: string | null;
+}

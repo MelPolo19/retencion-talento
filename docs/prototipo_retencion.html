@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retención de Talento · Prototipo</title>
+<style>
+:root{
+  --bg:#f5f7f8; --surface:#ffffff; --ink:#14232b; --muted:#5b6b74; --line:#dde4e8;
+  --brand:#0f5f6b; --brand-ink:#ffffff; --brand-soft:#e3f1f3;
+  --high:#b4420f; --high-soft:#fbe9df; --mid:#9a6b00; --mid-soft:#fbf0d3; --low:#1f7a56; --low-soft:#dff2e8;
+  --pos:#c2501d; --neg:#1f7a8c; --radius:12px;
+  --font:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html{font-size:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);line-height:1.45}
+header{background:var(--brand);color:var(--brand-ink);padding:14px 24px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header h1{font-size:1.15rem;margin:0;font-weight:650;letter-spacing:.2px}
+header small{opacity:.85;display:block;font-weight:400;font-size:.8rem}
+.demo{background:#ffffff22;border:1px solid #ffffff55;border-radius:999px;padding:4px 12px;font-size:.8rem}
+nav{background:var(--surface);border-bottom:1px solid var(--line);padding:0 16px;display:flex;gap:4px;overflow-x:auto}
+nav button{background:none;border:0;border-bottom:3px solid transparent;padding:14px 16px;font:inherit;color:var(--muted);cursor:pointer;white-space:nowrap}
+nav button[aria-selected="true"]{color:var(--brand);border-bottom-color:var(--brand);font-weight:650}
+nav button:focus-visible,button:focus-visible,tr:focus-visible{outline:3px solid #5aa9b5;outline-offset:2px}
+main{max-width:1280px;margin:0 auto;padding:24px 16px 48px}
+section[hidden]{display:none}
+h2{font-size:1.35rem;margin:0 0 4px}
+.lead{color:var(--muted);margin:0 0 20px;max-width:75ch}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.kpi b{display:block;font-size:1.9rem;line-height:1.1}
+.kpi span{color:var(--muted);font-size:.85rem}
+.split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:960px){.split{grid-template-columns:1fr}}
+.toolbar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 14px;font:inherit;font-size:.88rem;cursor:pointer;color:var(--ink)}
+.chip[aria-pressed="true"]{background:var(--brand);color:#fff;border-color:var(--brand)}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th{text-align:left;color:var(--muted);font-weight:600;font-size:.78rem;text-transform:uppercase;letter-spacing:.4px;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:#f0f6f7}
+tbody tr[aria-selected="true"]{background:var(--brand-soft)}
+.bar{height:8px;border-radius:99px;background:#e8edf0;position:relative;min-width:90px}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px}
+.bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.55}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.78rem;font-weight:600;white-space:nowrap}
+.pill.alto{background:var(--high-soft);color:var(--high)} .pill.medio{background:var(--mid-soft);color:var(--mid)} .pill.bajo{background:var(--low-soft);color:var(--low)}
+.pill.act{background:var(--brand-soft);color:var(--brand)} .pill.ctx{background:#eceff1;color:var(--muted)}
+.pill.alta{background:var(--high-soft);color:var(--high)} .pill.media{background:var(--mid-soft);color:var(--mid)} .pill.baja{background:var(--low-soft);color:var(--low)}
+.detail h3{margin:0 0 2px;font-size:1.1rem}
+.sub{color:var(--muted);font-size:.88rem}
+.gauge{display:flex;align-items:center;gap:16px;margin:8px 0 4px}
+.gauge svg{width:190px;flex:none}
+.gauge .big{font-size:2.2rem;font-weight:700;line-height:1}
+h4{margin:18px 0 8px;font-size:.95rem}
+.frow{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr) 64px;gap:8px;align-items:center;margin:7px 0;font-size:.88rem}
+.frow .lbl small{display:block;color:var(--muted)}
+.track{position:relative;height:16px}
+.track::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:#9aa8b0}
+.track i{position:absolute;top:2px;height:12px;border-radius:3px}
+.frow .num{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.legend{display:flex;gap:16px;font-size:.78rem;color:var(--muted);margin-top:6px}
+.legend b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.plan{border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:10px;padding:14px 16px;margin-top:6px;background:#fbfdfd}
+.accion{padding:10px 0;border-top:1px solid var(--line)}
+.accion:first-of-type{border-top:0}
+.accion p{margin:4px 0}
+.btn{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+.btn.sec{background:var(--surface);color:var(--brand);border:1px solid var(--brand)}
+.btn:disabled{opacity:.6;cursor:default}
+.note{font-size:.8rem;color:var(--muted);margin-top:10px}
+.banner{background:var(--mid-soft);color:#5d4300;border-radius:8px;padding:8px 12px;font-size:.84rem;margin-bottom:12px}
+.drop{border:2px dashed #9fb4bb;border-radius:var(--radius);padding:36px;text-align:center;background:#fbfdfd}
+.ok{color:var(--low);font-weight:600}
+ul.clean{margin:8px 0;padding-left:20px} ul.clean li{margin:4px 0}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin:12px 0}
+.flow div{flex:1 1 130px;background:var(--brand-soft);border-radius:10px;padding:10px 12px;font-size:.86rem}
+.flow div b{display:block;color:var(--brand)}
+.flow .arrow{flex:0 0 auto;background:none;align-self:center;padding:0;color:var(--muted);font-size:1.2rem}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.metric{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0}
+.metric div{flex:1 1 110px;background:var(--bg);border-radius:10px;padding:10px 14px}
+.metric b{display:block;font-size:1.6rem}
+.sprint{display:grid;grid-template-columns:150px 1fr;gap:12px;padding:14px 0;border-top:1px solid var(--line)}
+.sprint:first-child{border-top:0}
+@media(max-width:640px){.sprint{grid-template-columns:1fr}}
+.hu{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:.9rem}
+.st{font-size:.78rem;font-weight:600;border-radius:999px;padding:2px 10px;white-space:nowrap;align-self:flex-start}
+.st.hecho{background:var(--low-soft);color:var(--low)} .st.curso{background:var(--mid-soft);color:var(--mid)} .st.pend{background:#eceff1;color:var(--muted)}
+footer{text-align:center;color:var(--muted);font-size:.8rem;padding:0 16px 28px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Sistema de Retención Prescriptiva de Talento<small>PY-RT-002 · Ingeniería de Software II · UNS</small></h1></div>
+  <span class="demo">Prototipo con datos de demostración</span>
+</header>
+<nav role="tablist" aria-label="Secciones">
+  <button role="tab" aria-selected="true" data-tab="panel">Panel de riesgo</button>
+  <button role="tab" aria-selected="false" data-tab="carga">Cargar datos</button>
+  <button role="tab" aria-selected="false" data-tab="modelo">Modelo y resultados</button>
+  <button role="tab" aria-selected="false" data-tab="avance">Avance del proyecto</button>
+</nav>
+<main>
+
+<!-- PANEL -->
+<section id="panel">
+  <h2>Panel de riesgo de renuncia</h2>
+  <p class="lead">Cada colaborador recibe una probabilidad de renuncia, los factores que más la explican (SHAP) y, si supera el umbral, un plan de retención generado con IA y validado por reglas.</p>
+  <div class="kpis" id="kpis"></div>
+  <div class="split">
+    <div class="card">
+      <div class="toolbar" role="group" aria-label="Filtro">
+        <button class="chip" data-f="todos" aria-pressed="true">Todos</button>
+        <button class="chip" data-f="riesgo" aria-pressed="false">Solo en riesgo</button>
+      </div>
+      <table>
+        <thead><tr><th>Colaborador</th><th>Puesto</th><th>Probabilidad</th><th>Estado</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p class="note">Línea vertical en la barra = umbral de riesgo (19 %). Datos ficticios con la misma estructura del dataset IBM HR.</p>
+    </div>
+    <div class="card detail" id="detail" aria-live="polite"></div>
+  </div>
+</section>
+
+<!-- CARGA -->
+<section id="carga" hidden>
+  <h2>Carga de empleados (CSV)</h2>
+  <p class="lead">RR. HH. sube el CSV con las columnas del dataset; el sistema valida el esquema antes de calcular el riesgo.</p>
+  <div class="grid2">
+    <div class="card">
+      <div class="drop">
+        <p style="margin:0 0 12px">Arrastra aquí un archivo <b>.csv</b> (máx. 5 MB)</p>
+        <button class="btn" id="demoLoad">Usar archivo de ejemplo (demo)</button>
+      </div>
+      <div id="valid" hidden style="margin-top:16px">
+        <p class="ok">✓ empleados_demo.csv validado</p>
+        <ul class="clean">
+          <li>24 filas · columnas del esquema reconocidas</li>
+          <li>Sin valores nulos ni categorías fuera de rango</li>
+          <li>Columnas ignoradas por política del sistema: <b>Age, Gender, MaritalStatus</b></li>
+        </ul>
+        <button class="btn" id="goPanel">Calcular riesgo y ver panel →</button>
+      </div>
+      <p class="note">En este prototipo la carga es simulada; en el sistema real se procesa en el servidor (FastAPI).</p>
+    </div>
+    <div class="card">
+      <h4 style="margin-top:0">Reglas de validación</h4>
+      <ul class="clean">
+        <li>Solo archivos <b>.csv</b>, tamaño máximo 5 MB.</li>
+        <li>Esquema completo de columnas del dataset IBM HR (<code>Attrition</code> es opcional).</li>
+        <li>Se informan hasta 20 errores con fila y columna.</li>
+        <li>Los datos personales no se escriben en registros ni mensajes de error.</li>
+        <li>Solo los roles <b>admin</b> y <b>rrhh</b> pueden cargar y consultar.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- MODELO -->
+<section id="modelo" hidden>
+  <h2>Modelo y resultados reales</h2>
+  <p class="lead">Estas cifras provienen de la ejecución real del Sprint 1 y 2 sobre el dataset IBM HR Analytics (ficticio, con fines de práctica).</p>
+  <div class="card" style="margin-bottom:16px">
+    <h4 style="margin-top:0">Cómo funciona</h4>
+    <div class="flow">
+      <div><b>1. Datos (HU10)</b>Limpieza, división 80/20, balanceo solo en entrenamiento</div><span class="arrow">→</span>
+      <div><b>2. Predicción (HU11)</b>Red neuronal MLP (PyTorch) calcula P(renuncia)</div><span class="arrow">→</span>
+      <div><b>3. Explicación (HU15)</b>SHAP: 5 factores principales por persona</div><span class="arrow">→</span>
+      <div><b>4. Plan (HU16-18)</b>Gemini propone acciones; el código las valida</div>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h4 style="margin-top:0">Datos</h4>
+      <div class="metric"><div><b>1 470</b>empleados</div><div><b>237</b>renuncias (16 %)</div><div><b>44</b>variables tras el preprocesado</div></div>
+      <ul class="clean">
+        <li>Entrenamiento 1 176 · Prueba 294 (47 renuncias), partición estratificada.</li>
+        <li>Preprocesador ajustado solo con entrenamiento; SMOTENC solo en entrenamiento; la prueba se usa una sola vez.</li>
+        <li><b>Variables sensibles excluidas</b> (edad, género, estado civil): el sistema no busca discriminar.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4 style="margin-top:0">Modelo campeón (MLflow)</h4>
+      <div class="metric"><div><b>0.66</b>recall en prueba</div><div><b>0.74</b>AUC en prueba</div><div><b>0.19</b>umbral de riesgo</div></div>
+      <ul class="clean">
+        <li>MLP con capas (64, 32), dropout 0.5; versión 1 con alias <code>champion</code>.</li>
+        <li>El umbral se eligió con validación cruzada priorizando el recall (detectar a quien podría irse).</li>
+        <li>En validación cruzada el MLP empató con la regresión logística; se eligió por el alcance de Deep Learning del proyecto.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="note">Es una estimación estadística sobre datos sintéticos: los resultados no demuestran desempeño en un caso real.</p>
+</section>
+
+<!-- AVANCE -->
+<section id="avance" hidden>
+  <h2>Avance del proyecto</h2>
+  <p class="lead">Estado al 17/11/2026 según el plan del PROYECTO.md.</p>
+  <div class="card" id="sprints"></div>
+</section>
+
+</main>
+<footer>Prototipo de demostración · los colaboradores, nombres de puesto y probabilidades del panel son datos ilustrativos · el plan de EMP-1052 es una respuesta real de Gemini sobre un caso de ejemplo.</footer>
+
+<script>
+const THR = 0.19;
+const LABEL = {OverTime:"Horas extra",MonthlyIncome:"Ingreso mensual",TotalWorkingYears:"Años de experiencia total",JobSatisfaction:"Satisfacción laboral",StockOptionLevel:"Opciones de acciones",WorkLifeBalance:"Equilibrio vida-trabajo",YearsSinceLastPromotion:"Años desde el último ascenso",EnvironmentSatisfaction:"Satisfacción con el ambiente",JobInvolvement:"Involucramiento en el trabajo",DistanceFromHome:"Distancia al trabajo",YearsWithCurrManager:"Años con el jefe actual",YearsAtCompany:"Años en la empresa",NumCompaniesWorked:"Empresas anteriores",BusinessTravel:"Frecuencia de viajes"};
+const ACTIONABLE = new Set(["OverTime","MonthlyIncome","JobSatisfaction","StockOptionLevel","WorkLifeBalance","YearsSinceLastPromotion","EnvironmentSatisfaction","JobInvolvement","DistanceFromHome","BusinessTravel"]);
+const ACTION = {
+  OverTime:"Revisar la carga de trabajo y reducir las horas extra a casos puntuales.",
+  MonthlyIncome:"Realizar un análisis de competitividad salarial para evaluar un ajuste.",
+  JobSatisfaction:"Programar sesiones de feedback para identificar los puntos de fricción.",
+  StockOptionLevel:"Evaluar un plan de opciones de acciones como incentivo a largo plazo.",
+  WorkLifeBalance:"Ofrecer flexibilidad horaria o trabajo remoto parcial.",
+  YearsSinceLastPromotion:"Revisar la ruta de crecimiento y definir un plan de ascenso.",
+  EnvironmentSatisfaction:"Conversar sobre el ambiente de trabajo y abordar puntos concretos.",
+  JobInvolvement:"Asignar proyectos con mayor responsabilidad y visibilidad.",
+  DistanceFromHome:"Evaluar un esquema de trabajo remoto o híbrido.",
+  BusinessTravel:"Reducir la frecuencia de viajes o rotarlos dentro del equipo."
+};
+// variable -> [peso, función(valor) => riesgoso?, generador de valor riesgoso, generador de valor seguro]
+const POOL = {
+  OverTime:[.14,v=>v==="Yes",r=>"Yes",r=>"No"],
+  MonthlyIncome:[.08,v=>v<4000,r=>1800+Math.round(r()*2000),r=>4500+Math.round(r()*8000)],
+  TotalWorkingYears:[.06,v=>v<=5,r=>1+Math.round(r()*4),r=>10+Math.round(r()*14)],
+  JobSatisfaction:[.05,v=>v<=2,r=>1+Math.round(r()),r=>3+Math.round(r())],
+  StockOptionLevel:[.04,v=>v===0,r=>0,r=>2+Math.round(r())],
+  WorkLifeBalance:[.04,v=>v<=2,r=>1+Math.round(r()),r=>3+Math.round(r())],
+  YearsSinceLastPromotion:[.04,v=>v>=4,r=>4+Math.round(r()*4),r=>Math.round(r()*2)],
+  EnvironmentSatisfaction:[.035,v=>v<=2,r=>1+Math.round(r()),r=>3+Math.round(r())],
+  JobInvolvement:[.03,v=>v<=2,r=>1+Math.round(r()),r=>3+Math.round(r())],
+  DistanceFromHome:[.03,v=>v>=15,r=>15+Math.round(r()*14),r=>1+Math.round(r()*6)],
+  YearsWithCurrManager:[.03,v=>v<=1,r=>Math.round(r()),r=>5+Math.round(r()*8)],
+  BusinessTravel:[.03,v=>v==="Travel_Frequently",r=>"Travel_Frequently",r=>"Travel_Rarely"],
+  NumCompaniesWorked:[.025,v=>v>=4,r=>4+Math.round(r()*4),r=>Math.round(r()*2)]
+};
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const ROLES=[["Sales Executive","Ventas"],["Research Scientist","I+D"],["Laboratory Technician","I+D"],["Manufacturing Director","I+D"],["Healthcare Representative","Ventas"],["Sales Representative","Ventas"],["Human Resources","RR. HH."],["Manager","Ventas"],["Research Director","I+D"]];
+function makeEmployee(i,p){
+  const r=rng(1000+i*17);
+  const vars=Object.keys(POOL).sort(()=>r()-.5).slice(0,5);
+  const risky=Math.min(.95,p*1.9+.1);
+  let f=vars.map(v=>{
+    const [w,isRisk,gR,gS]=POOL[v];
+    const val=(r()<risky?gR:gS)(r);
+    const sign=isRisk(val)?1:-1;
+    return {variable:v,valor:val,impacto:sign*w*(.6+r()*.8)};
+  }).sort((a,b)=>Math.abs(b.impacto)-Math.abs(a.impacto));
+  const [role,dept]=ROLES[i%ROLES.length];
+  return {id:"EMP-"+(1100+i*37),role,dept,prob:p,factors:f};
+}
+const probs=[.62,.55,.47,.41,.36,.33,.29,.26,.24,.22,.2,.17,.15,.13,.12,.1,.09,.08,.07,.06,.06,.05,.05,.04];
+let EMPS=probs.map((p,i)=>makeEmployee(i,p));
+// Caso real: respuesta de Gemini sobre el ejemplo del módulo LLM
+EMPS[3]={id:"EMP-1052",role:"Sales Executive",dept:"Ventas",prob:.41,factors:[
+ {variable:"OverTime",valor:"Yes",impacto:.143},{variable:"MonthlyIncome",valor:2800,impacto:.081},
+ {variable:"TotalWorkingYears",valor:3,impacto:.060},{variable:"JobSatisfaction",valor:2,impacto:.044},
+ {variable:"StockOptionLevel",valor:0,impacto:-.020}],
+ plan:{resumen:"El colaborador presenta un riesgo de renuncia del 41%, superando significativamente el umbral de alerta. Los factores críticos que impulsan esta tendencia incluyen la carga de horas extra, la percepción salarial y una baja satisfacción laboral.",nivel_riesgo:"alto",acciones:[
+ {factor:"OverTime",accion:"Revisar la carga de trabajo actual y establecer un plan para reducir la frecuencia de horas extra.",prioridad:"alta",plazo:"30 días",justificacion:"El exceso de horas extra es el factor que más incrementa el riesgo de salida con 14.3 puntos de impacto."},
+ {factor:"MonthlyIncome",accion:"Realizar un análisis de competitividad salarial para evaluar un ajuste en la compensación mensual.",prioridad:"media",plazo:"60 días",justificacion:"El ingreso mensual actual de 2800 aumenta el riesgo en 8.1 puntos de impacto."},
+ {factor:"JobSatisfaction",accion:"Programar sesiones de feedback para identificar los puntos de fricción específicos que afectan la satisfacción laboral.",prioridad:"media",plazo:"30 días",justificacion:"La baja satisfacción laboral actual impacta en 4.4 puntos el riesgo de renuncia."}],
+ advertencias:["Las acciones propuestas son sugerencias orientativas y no garantizan la permanencia del colaborador.","Es una estimación estadística; la decisión final es de RR. HH."],real:true}};
+EMPS.sort((a,b)=>b.prob-a.prob);
+
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const nivel=p=>p<THR?"bajo":(p>=.40?"alto":"medio");
+const pct=p=>Math.round(p*100)+" %";
+const fmt=(v)=>v==="Yes"?"Sí":v==="No"?"No":v==="Travel_Frequently"?"Frecuente":v==="Travel_Rarely"?"Rara vez":v;
+let filter="todos", selected="EMP-1052";
+const plans={}; // planes simulados ya generados
+
+function renderKpis(){
+  const risk=EMPS.filter(e=>e.prob>=THR).length;
+  $("#kpis").innerHTML=
+   `<div class="kpi"><b>${EMPS.length}</b><span>colaboradores analizados</span></div>`+
+   `<div class="kpi"><b>${risk}</b><span>en riesgo (≥ ${Math.round(THR*100)} %)</span></div>`+
+   `<div class="kpi"><b>${EMPS.filter(e=>e.prob>=.4).length}</b><span>riesgo alto (≥ 40 %)</span></div>`+
+   `<div class="kpi"><b>v1</b><span>modelo MLP · champion</span></div>`;
+}
+function renderRows(){
+  const list=EMPS.filter(e=>filter==="todos"||e.prob>=THR);
+  $("#rows").innerHTML=list.map(e=>{
+    const n=nivel(e.prob), col=n==="alto"?"var(--high)":n==="medio"?"var(--mid)":"var(--low)";
+    return `<tr tabindex="0" data-id="${e.id}" aria-selected="${e.id===selected}">
+      <td><b>${e.id}</b><div class="sub">${e.dept}</div></td><td>${e.role}</td>
+      <td><div style="display:flex;gap:8px;align-items:center"><b style="width:44px">${pct(e.prob)}</b>
+        <div class="bar"><i style="width:${e.prob*100}%;background:${col}"></i><u style="left:${THR*100}%"></u></div></div></td>
+      <td><span class="pill ${n}">${n==="bajo"?"Bajo":n==="medio"?"En riesgo · medio":"En riesgo · alto"}</span></td></tr>`}).join("");
+  $$("#rows tr").forEach(tr=>{
+    tr.onclick=()=>{selected=tr.dataset.id;renderRows();renderDetail()};
+    tr.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();tr.click()}};
+  });
+}
+function gauge(p){
+  const L=Math.PI*90, a=Math.PI-Math.PI*THR, x=100+90*Math.cos(a), y=100-90*Math.sin(a), x2=100+74*Math.cos(a), y2=100-74*Math.sin(a);
+  const n=nivel(p), col=n==="alto"?"var(--high)":n==="medio"?"var(--mid)":"var(--low)";
+  return `<svg viewBox="0 0 200 112" role="img" aria-label="Probabilidad ${pct(p)}; umbral ${pct(THR)}">
+    <path d="M10 100 A90 90 0 0 1 190 100" fill="none" stroke="#e3e9ec" stroke-width="16"/>
+    <path d="M10 100 A90 90 0 0 1 190 100" fill="none" stroke="${col}" stroke-width="16" stroke-dasharray="${L*p} ${L}"/>
+    <line x1="${x2}" y1="${y2}" x2="${x}" y2="${y}" stroke="#14232b" stroke-width="2.5"/>
+</svg>`;
+}
+function buildPlan(e){
+  const act=e.factors.filter(f=>f.impacto>0&&ACTIONABLE.has(f.variable)).slice(0,3);
+  const ctx=e.factors.filter(f=>f.impacto>0).slice(0,3).map(f=>LABEL[f.variable].toLowerCase());
+  const n=nivel(e.prob), plz=["30 días","60 días","90 días"], pr=["alta","media","media"];
+  return {resumen:`Riesgo estimado de ${Math.round(e.prob*100)} % (umbral ${Math.round(THR*100)} %). Los factores que más lo elevan son ${ctx.join(", ")}.`,nivel_riesgo:n,
+    acciones:act.map((f,i)=>({factor:f.variable,accion:ACTION[f.variable],prioridad:pr[i],plazo:plz[i],justificacion:`${LABEL[f.variable]} (${fmt(f.valor)}) aumenta el riesgo en ${(f.impacto*100).toFixed(1)} puntos.`})),
+    advertencias:["Es una estimación estadística; la decisión final es de RR. HH."],real:false};
+}
+function planHtml(pl,e){
+  if(!pl.acciones.length) return `<div class="plan"><p>Ninguno de los factores principales es accionable: el sistema no propone acciones (respuesta 422 en la API).</p></div>`;
+  return `<div class="plan">
+    <p style="margin:0 0 8px"><span class="pill ${pl.nivel_riesgo}">Riesgo ${pl.nivel_riesgo}</span> ${pl.resumen}</p>
+    ${pl.acciones.map(a=>`<div class="accion"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>${LABEL[a.factor]}</b><span class="pill ${a.prioridad}">Prioridad ${a.prioridad}</span><span class="sub">Plazo: ${a.plazo}</span></div>
+      <p>${a.accion}</p><p class="sub">${a.justificacion}</p></div>`).join("")}
+    <p class="note" style="margin-bottom:8px">${pl.advertencias.join(" ")}</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" data-s="aplicado">Marcar como aplicado</button><button class="btn sec" data-s="descartado">Descartar</button></div>
+    <p class="note" id="stmsg"></p>
+    <p class="note">${pl.real?"Plan real generado por Gemini (gemini-3.1-flash-lite, prompt plan_retencion_v1) y validado por código.":"Plan simulado con plantillas en este prototipo; en el sistema real lo genera Gemini y pasa las mismas validaciones."}</p>
+  </div>`;
+}
+function renderDetail(){
+  const e=EMPS.find(x=>x.id===selected), n=nivel(e.prob);
+  const rows=e.factors.map(f=>{
+    const w=Math.min(1,Math.abs(f.impacto)/.16)*48, pos=f.impacto>0;
+    return `<div class="frow"><div class="lbl">${LABEL[f.variable]}<small>${fmt(f.valor)} · <span class="pill ${ACTIONABLE.has(f.variable)?"act":"ctx"}">${ACTIONABLE.has(f.variable)?"Accionable":"Contexto"}</span></small></div>
+      <div class="track" role="img" aria-label="${pos?"aumenta":"reduce"} el riesgo"><i style="${pos?"left:50%":"right:50%"};width:${w}%;background:${pos?"var(--pos)":"var(--neg)"}"></i></div>
+      <div class="num" style="color:${pos?"var(--pos)":"var(--neg)"}">${pos?"+":"−"}${(Math.abs(f.impacto)*100).toFixed(1)}</div></div>`}).join("");
+  let planBlock="";
+  if(e.prob<THR) planBlock=`<div class="plan" style="border-left-color:var(--low)"><p style="margin:0">Probabilidad por debajo del umbral: no se genera plan de retención.</p></div>`;
+  else if(e.plan||plans[e.id]) planBlock=planHtml(e.plan||plans[e.id],e);
+  else planBlock=`<button class="btn" id="gen">Generar plan de retención con IA</button><p class="note">Genera acciones solo sobre factores accionables, sin atributos sensibles.</p>`;
+  $("#detail").innerHTML=`
+    <h3>${e.id} <span class="pill ${n}">${n==="bajo"?"Bajo":"En riesgo · "+n}</span></h3>
+    <div class="sub">${e.role} · ${e.dept}</div>
+    <div class="gauge">${gauge(e.prob)}<div><div class="big">${pct(e.prob)}</div><div class="sub">probabilidad de renuncia<br>la marca negra del arco = umbral (${pct(THR)})</div></div></div>
+    <h4>Factores principales (SHAP, en puntos de probabilidad)</h4>${rows}
+    <div class="legend"><span><b style="background:var(--pos)"></b>aumenta el riesgo</span><span><b style="background:var(--neg)"></b>reduce el riesgo</span></div>
+    <h4>Plan de retención</h4>${planBlock}`;
+  const g=$("#gen"); if(g) g.onclick=()=>{g.disabled=true;g.textContent="Consultando al modelo…";setTimeout(()=>{plans[e.id]=buildPlan(e);renderDetail()},900)};
+  $$("#detail [data-s]").forEach(b=>b.onclick=()=>{$("#stmsg").textContent="Estado guardado: "+b.dataset.s+" (seguimiento, HU19)."});
+}
+$$(".toolbar .chip").forEach(c=>c.onclick=()=>{filter=c.dataset.f;$$(".toolbar .chip").forEach(x=>x.setAttribute("aria-pressed",x===c));renderRows()});
+
+// pestañas
+function tab(name){
+  $$("nav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===name));
+  $$("main > section").forEach(s=>s.hidden=s.id!==name);
+  window.scrollTo({top:0});
+}
+$$("nav button").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+$("#demoLoad").onclick=()=>{$("#valid").hidden=false};
+$("#goPanel").onclick=()=>tab("panel");
+
+// avance
+const SPR=[
+ ["Sprint 1","",[["HU10 · Limpieza y preparación del dataset","hecho"]]],
+ ["Sprint 2","",[["HU11 · Entrenamiento y evaluación del MLP","hecho"],["HU12 · Versionado del modelo (MLflow)","hecho"],["HU15 · Explicabilidad con SHAP","hecho"]]],
+ ["Sprint 3","cierra el 24/11",[["HU16-18 · Módulo LLM: plan, validación y prompt versionado","hecho"],["HU13 · Servicio de predicción","curso"],["HU01-04 · Usuarios y roles (backend)","pend"],["HU06-07 · Carga y validación de CSV","pend"],["Interfaz web (React) conectada a la API","pend"]]],
+ ["Sprint 4","cierra el 15/12",[["Integración, pruebas, seguridad (OWASP) y despliegue","pend"],["Informe final y sustentación","pend"]]]];
+const T={hecho:"Listo",curso:"Siguiente",pend:"Pendiente"};
+$("#sprints").innerHTML=SPR.map(([n,d,h])=>`<div class="sprint"><div><b>${n}</b><div class="sub">${d}</div></div><div>${h.map(([t,s])=>`<div class="hu"><span>${t}</span><span class="st ${s}">${T[s]}</span></div>`).join("")}</div></div>`).join("")+
+ `<p class="note">Repositorio privado en GitHub con ramas por tarea, pruebas automáticas (pytest) y secretos fuera del código.</p>`;
+
+renderKpis();renderRows();renderDetail();
+</script>
+</body>
+</html>
