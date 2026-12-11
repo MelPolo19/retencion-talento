@@ -74,6 +74,21 @@ python -m retencion.llm.check                      # prueba de la clave y del mo
 El backend carga `models/bundle` con `retencion.service.Predictor` (probabilidades de toda una carga de una vez;
 SHAP solo al abrir el detalle de un empleado) y genera planes con `retencion.llm.generate_plan`.
 
+## Modo de un solo servidor (demo)
+
+Para ejecutar la aplicación completa desde un único servidor en `http://localhost:8000` (el backend sirve
+`frontend/dist` automáticamente cuando existe `frontend/dist/index.html`, o la ruta definida en `FRONTEND_DIST_PATH`):
+
+```bash
+cd frontend
+npm run build
+cd ..
+uvicorn backend.app.main:app
+```
+
+Luego abrir `http://localhost:8000` en el navegador (`frontend/.env.production` ya fija `VITE_API_URL=/api/v1` para usar
+el mismo origen).
+
 ## Pruebas
 
 ```bash
