@@ -3,6 +3,8 @@
 Este documento es la fuente de verdad entre backend, frontend y el módulo LLM. Los nombres de campo son fijos.
 Base: `/api/v1`. Formato JSON. Autenticación: `Authorization: Bearer <jwt>`. Errores: `{"detail": "mensaje"}` con el
 código HTTP adecuado (400 validación, 401 sin sesión, 403 sin permiso, 404, 413 archivo grande, 422 esquema, 502 LLM).
+Los errores `422` de validación de esquema devuelven `{"detail": [{"loc": [...], "msg": "...", "type": "..."}]}` (solo
+esos tres campos, sin `input`, `ctx` ni `url`, para no devolver valores enviados).
 
 Roles: `admin` (gestiona usuarios) y `rrhh` (analiza empleados y genera planes). `admin` también puede todo lo de `rrhh`.
 
@@ -12,11 +14,26 @@ Roles: `admin` (gestiona usuarios) y `rrhh` (analiza empleados y genera planes).
 |---|---|---|
 | `POST /auth/login` | público | `{email, password}` → `{access_token, token_type:"bearer", role, name}` |
 | `GET /auth/me` | cualquiera | `{id, email, name, role}` |
+| `PATCH /auth/me/password` | cualquiera | `{current_password, new_password}` → `204` sin cuerpo |
 | `GET /users` | admin | lista de usuarios |
 | `POST /users` | admin | `{email, name, password, role}` → usuario creado (sin contraseña) |
 | `PATCH /users/{id}` | admin | `{name?, role?, active?, password?}` |
 
-Contraseñas: mínimo 10 caracteres, almacenadas con hash. Bloqueo temporal tras 5 intentos fallidos de login (devuelve `429` mientras la cuenta permanece bloqueada).
+Contraseñas: de 10 a 128 caracteres (sin recortar espacios), almacenadas con hash Argon2. Bloqueo temporal de 15 minutos tras 5 intentos fallidos compartidos entre `POST /auth/login` y `PATCH /auth/me/password` (devuelve `429` mientras la cuenta permanece bloqueada).
+
+### Cambio de contraseña propia (`PATCH /auth/me/password`)
+
+Permite al usuario autenticado (cualquier rol activo) cambiar su propia contraseña. Cuerpo JSON: `{"current_password": "...", "new_password": "..."}`.
+
+| Código | Motivo |
+|---|---|
+| `204` | Contraseña actualizada (sin cuerpo). Reinicia el contador de intentos fallidos. |
+| `400` | `La contraseña actual no es correcta` (incrementa el contador de intentos fallidos y puede activar el bloqueo) o `La nueva contraseña debe ser distinta de la actual`. |
+| `401` | Sin token, token inválido/expirado o usuario inactivo. |
+| `422` | Cuerpo inválido o contraseña fuera del rango de 10 a 128 caracteres: `{"detail": [{"loc": [...], "msg": "...", "type": "..."}]}` (sin `input`, `ctx` ni `url`). |
+| `429` | Cuenta bloqueada temporalmente tras 5 intentos fallidos (15 minutos). |
+
+**Limitación conocida:** los tokens JWT ya emitidos siguen siendo válidos hasta su expiración porque la autenticación es sin estado (no se revocan sesiones previas al cambiar la contraseña).
 
 ## 2. Carga de empleados (HU06–HU07)
 
