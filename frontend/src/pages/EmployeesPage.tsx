@@ -425,19 +425,19 @@ export function EmployeesPage() {
       {/* Indicadores rápidos de la consulta actual */}
       {!loading && !error && employees.length > 0 && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-card border border-line bg-surface p-4 shadow-sm">
+          <div className="rounded-card border border-line bg-surface p-4">
             <p className="text-xs font-medium text-muted">Colaboradores en esta vista</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-ink">{totalItems}</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{totalItems}</p>
           </div>
-          <div className="rounded-card border border-line bg-surface p-4 shadow-sm">
+          <div className="rounded-card border border-line bg-surface p-4">
             <p className="text-xs font-medium text-muted">Riesgo elevado</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-risk-high">
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-risk-high">
               {hasPendingRisk ? "—" : highRiskCount}
             </p>
           </div>
-          <div className="rounded-card border border-line bg-surface p-4 shadow-sm">
+          <div className="rounded-card border border-line bg-surface p-4">
             <p className="text-xs font-medium text-muted">Riesgo bajo</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-risk-low">
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-risk-low">
               {hasPendingRisk ? "—" : lowRiskCount}
             </p>
           </div>
@@ -493,7 +493,7 @@ export function EmployeesPage() {
               <div className="flex items-center gap-2">
                 <label
                   htmlFor="employees-sort-select"
-                  className="text-xs font-semibold uppercase tracking-wide text-muted"
+                  className="text-xs font-medium text-muted"
                 >
                   Ordenar
                 </label>
@@ -517,7 +517,7 @@ export function EmployeesPage() {
           <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
             <label
               htmlFor="employees-search-input"
-              className="text-xs font-semibold uppercase tracking-wide text-muted"
+              className="text-xs font-medium text-muted"
             >
               Buscar
             </label>
@@ -625,7 +625,7 @@ export function EmployeesPage() {
             <div className="mt-4 overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
+                  <tr className="border-b border-line text-xs uppercase tracking-[0.04em] text-muted">
                     <th scope="col" className="px-3 py-2.5 font-semibold">
                       Colaborador
                     </th>

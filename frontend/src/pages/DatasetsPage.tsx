@@ -236,7 +236,7 @@ export function DatasetsPage() {
 
               {uploadSuccess.warnings.length > 0 && (
                 <div className="mt-3 rounded-lg border border-risk-mid/30 bg-risk-mid-soft px-3.5 py-2.5">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-risk-mid">
+                  <p className="text-xs font-medium text-risk-mid">
                     Advertencias
                   </p>
                   <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-ink">
@@ -266,7 +266,7 @@ export function DatasetsPage() {
                   <div className="mt-2 overflow-x-auto rounded-lg border border-line bg-surface">
                     <table className="w-full border-collapse text-left text-sm">
                       <thead>
-                        <tr className="border-b border-line bg-canvas text-xs uppercase tracking-wide text-muted">
+                        <tr className="border-b border-line bg-canvas text-xs uppercase tracking-[0.04em] text-muted">
                           <th scope="col" className="px-3 py-2 font-semibold">
                             Fila
                           </th>

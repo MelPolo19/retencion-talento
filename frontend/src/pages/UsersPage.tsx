@@ -638,7 +638,7 @@ export function UsersPage() {
             <div className="mt-5 overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
+                  <tr className="border-b border-line text-xs uppercase tracking-[0.04em] text-muted">
                     <th scope="col" className="px-3 py-2.5 font-semibold">
                       Nombre
                     </th>
