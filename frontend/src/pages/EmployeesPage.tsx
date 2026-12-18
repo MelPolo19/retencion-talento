@@ -29,6 +29,42 @@ function parsePositiveIntParam(raw: string | undefined): number | null {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
+type ExportKind = "risk" | "plans";
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = filename;
+  link.rel = "noopener";
+  link.style.display = "none";
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    document.body.removeChild(link);
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function translateExportError(error: unknown): string {
+  if (isApiError(error)) {
+    switch (error.status) {
+      case 409:
+        return "Aún no hay datos para exportar";
+      case 404:
+        return "No se encontró la carga solicitada para exportar.";
+      case 401:
+        return "Tu sesión expiró o no es válida. Inicia sesión nuevamente.";
+      case 403:
+        return "No tienes permisos para exportar este archivo.";
+      default:
+        return error.detail;
+    }
+  }
+  return "No se pudo descargar el archivo CSV. Inténtalo nuevamente.";
+}
+
 export function EmployeesPage() {
   const { datasetId: datasetIdParam } = useParams<{ datasetId: string }>();
   const datasetId = parsePositiveIntParam(datasetIdParam);
@@ -45,8 +81,14 @@ export function EmployeesPage() {
   const [predictError, setPredictError] = useState<string | null>(null);
   const [predictionSummary, setPredictionSummary] = useState<PredictionResponse | null>(null);
 
+  const [exportingRisk, setExportingRisk] = useState(false);
+  const [exportingPlans, setExportingPlans] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+
   const listAbortRef = useRef<AbortController | null>(null);
   const predictAbortRef = useRef<AbortController | null>(null);
+  const exportRiskAbortRef = useRef<AbortController | null>(null);
+  const exportPlansAbortRef = useRef<AbortController | null>(null);
 
   const fetchEmployees = useCallback(
     async (
@@ -109,6 +151,8 @@ export function EmployeesPage() {
   useEffect(() => {
     return () => {
       predictAbortRef.current?.abort();
+      exportRiskAbortRef.current?.abort();
+      exportPlansAbortRef.current?.abort();
     };
   }, []);
 
@@ -158,6 +202,56 @@ export function EmployeesPage() {
     }
   }
 
+  async function handleExport(kind: ExportKind) {
+    if (datasetId === null) {
+      return;
+    }
+    const isRisk = kind === "risk";
+    if (isRisk ? exportingRisk : exportingPlans) {
+      return;
+    }
+
+    const abortRef = isRisk ? exportRiskAbortRef : exportPlansAbortRef;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    if (isRisk) {
+      setExportingRisk(true);
+    } else {
+      setExportingPlans(true);
+    }
+    setExportError(null);
+
+    try {
+      const result = isRisk
+        ? await api.exportRiskCsv(datasetId, { signal: controller.signal })
+        : await api.exportPlansCsv(datasetId, { signal: controller.signal });
+
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      const fallbackName = isRisk
+        ? `riesgo_dataset_${datasetId}.csv`
+        : `planes_dataset_${datasetId}.csv`;
+      triggerBlobDownload(result.blob, result.filename ?? fallbackName);
+    } catch (err) {
+      if (isAbortError(err) || controller.signal.aborted) {
+        return;
+      }
+      setExportError(translateExportError(err));
+    } finally {
+      if (abortRef.current === controller) {
+        if (isRisk) {
+          setExportingRisk(false);
+        } else {
+          setExportingPlans(false);
+        }
+      }
+    }
+  }
+
   const hasPendingRisk = employees.some((item) => item.probability === null);
   const totalItems = employees.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
@@ -191,7 +285,58 @@ export function EmployeesPage() {
             riesgo y accede al detalle explicativo y plan de retención.
           </p>
         </div>
+
+        {datasetId !== null && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleExport("risk")}
+              disabled={exportingRisk}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-brand bg-surface px-3.5 py-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {exportingRisk ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-brand border-t-transparent"
+                  />
+                  Descargando…
+                </>
+              ) : (
+                "Exportar reporte de riesgo (CSV)"
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleExport("plans")}
+              disabled={exportingPlans}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {exportingPlans ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-ink border-t-transparent"
+                  />
+                  Descargando…
+                </>
+              ) : (
+                "Exportar planes (CSV)"
+              )}
+            </button>
+          </div>
+        )}
       </div>
+
+      {exportError && (
+        <div
+          role="alert"
+          className="rounded-card border border-risk-high/30 bg-risk-high-soft px-4 py-3 text-sm font-medium text-risk-high"
+        >
+          {exportError}
+        </div>
+      )}
 
       {/* Aviso cuando aún no se calculó el riesgo */}
       {!loading && !error && hasPendingRisk && (

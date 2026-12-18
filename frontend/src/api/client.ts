@@ -32,6 +32,24 @@ export interface ApiRequestOptions {
   signal?: AbortSignal;
 }
 
+export interface BlobDownloadResult {
+  blob: Blob;
+  filename: string | null;
+}
+
+function parseContentDispositionFilename(header: string | null): string | null {
+  if (!header) {
+    return null;
+  }
+  const match =
+    /filename="([^"]+)"/i.exec(header) ?? /filename=([^;\s]+)/i.exec(header);
+  if (!match?.[1]) {
+    return null;
+  }
+  const basename = match[1].trim().split(/[\\/]/).pop() ?? "";
+  return basename.length > 0 ? basename : null;
+}
+
 function defaultMessageForStatus(status: number): string {
   switch (status) {
     case 400:
@@ -200,4 +218,72 @@ export async function apiRequest<T>(
   }
 
   return payload as T;
+}
+
+export async function apiDownloadBlob(
+  path: string,
+  options: Pick<ApiRequestOptions, "query" | "skipAuth" | "signal"> & {
+    accept?: string;
+  } = {},
+): Promise<BlobDownloadResult> {
+  const { query, skipAuth = false, signal, accept = "text/csv, application/json" } = options;
+
+  const headers = new Headers();
+  headers.set("Accept", accept);
+
+  if (!skipAuth) {
+    const token = getStoredToken();
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(buildUrl(path, query), {
+      method: "GET",
+      headers,
+      signal,
+    });
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "name" in error &&
+      (error as { name?: unknown }).name === "AbortError"
+    ) {
+      throw error;
+    }
+    throw new ApiError(
+      0,
+      "No se pudo conectar con el servidor. Verifica que el backend esté activo e inténtalo de nuevo.",
+    );
+  }
+
+  if (!response.ok) {
+    const contentType = response.headers.get("content-type") ?? "";
+    let payload: unknown = null;
+    if (contentType.includes("application/json")) {
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+    }
+
+    const detail = extractDetail(payload, response.status);
+
+    if (response.status === 401 && !skipAuth) {
+      clearStoredToken();
+      unauthorizedHandler?.();
+    }
+
+    throw new ApiError(response.status, detail);
+  }
+
+  const blob = await response.blob();
+  const filename = parseContentDispositionFilename(
+    response.headers.get("content-disposition"),
+  );
+  return { blob, filename };
 }
