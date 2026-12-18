@@ -8,7 +8,12 @@
   }
 
   body {
-    @apply bg-canvas text-ink font-sans leading-relaxed;
+    @apply bg-canvas text-ink font-sans text-[0.9375rem] leading-relaxed antialiased;
+  }
+
+  /* Los títulos principales de página heredan la familia serif */
+  main h2 {
+    @apply font-serif tracking-[-0.01em];
   }
 
   a:focus-visible,
@@ -18,5 +23,16 @@
   textarea:focus-visible,
   [tabindex]:focus-visible {
     @apply outline outline-[3px] outline-offset-2 outline-brand-focus;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

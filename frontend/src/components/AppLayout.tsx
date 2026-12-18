@@ -1,21 +1,44 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
+import {
+  FileSpreadsheet,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  UserCog,
+  Users,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import { formatRoleLabel } from "../utils/format";
+import { Button } from "./ui";
 
 interface NavItem {
   to: string;
   label: string;
+  icon: LucideIcon;
   end?: boolean;
   adminOnly?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: "/", label: "Inicio", end: true },
-  { to: "/datasets", label: "Cargas CSV" },
-  { to: "/usuarios", label: "Usuarios", adminOnly: true },
-  { to: "/cuenta", label: "Mi cuenta" },
+  { to: "/", label: "Inicio", icon: LayoutDashboard, end: true },
+  { to: "/datasets", label: "Cargas CSV", icon: FileSpreadsheet },
+  { to: "/usuarios", label: "Usuarios", icon: Users, adminOnly: true },
+  { to: "/cuenta", label: "Mi cuenta", icon: UserCog },
 ];
+
+function getUserInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) {
+    return "U";
+  }
+  if (parts.length === 1) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 export function AppLayout() {
   const { user, role, logout } = useAuth();
@@ -25,138 +48,180 @@ export function AppLayout() {
     (item) => !item.adminOnly || role === "admin",
   );
 
+  useEffect(() => {
+    if (!mobileMenuOpen) {
+      return;
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMobileMenuOpen(false);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileMenuOpen]);
+
   function navLinkClasses({ isActive }: { isActive: boolean }): string {
     return [
-      "flex items-center rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors",
+      "group relative flex items-center gap-3 rounded-control px-3.5 py-2.5 text-sm font-medium transition-colors",
       isActive
-        ? "bg-brand-soft text-brand font-semibold"
-        : "text-ink hover:bg-canvas hover:text-brand",
+        ? "bg-sidebar-active text-white"
+        : "text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink",
     ].join(" ");
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink">
-      {/* Barra superior */}
-      <header className="sticky top-0 z-30 bg-brand text-brand-ink shadow-sm">
-        <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-expanded={mobileMenuOpen}
-              aria-controls="sidebar-navigation"
-              aria-label={mobileMenuOpen ? "Cerrar menú de navegación" : "Abrir menú de navegación"}
-              className="inline-flex items-center justify-center rounded-lg border border-white/25 p-2 text-brand-ink transition-colors hover:bg-white/10 lg:hidden"
-            >
-              <svg
-                aria-hidden="true"
-                className="h-5 w-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                {mobileMenuOpen ? (
-                  <>
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </>
-                ) : (
-                  <>
-                    <line x1="3" y1="6" x2="21" y2="6" />
-                    <line x1="3" y1="12" x2="21" y2="12" />
-                    <line x1="3" y1="18" x2="21" y2="18" />
-                  </>
-                )}
-              </svg>
-            </button>
+    <div className="flex min-h-screen bg-canvas text-ink">
+      {/* Fondo oscuro para menú móvil */}
+      {mobileMenuOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 z-30 bg-ink/45 lg:hidden"
+        />
+      )}
 
-            <div className="min-w-0">
-              <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">
-                Retención Prescriptiva de Talento
-              </h1>
-              <p className="hidden text-xs text-brand-ink/80 sm:block">
-                PY-RT-002 · Análisis predictivo y retención
-              </p>
-            </div>
-          </div>
-
-          {user && (
-            <div className="flex items-center gap-3 shrink-0">
-              <div className="hidden text-right sm:block">
-                <p className="text-sm font-semibold leading-tight">{user.name}</p>
-                <p className="text-xs text-brand-ink/85">
-                  Rol: {formatRoleLabel(user.role)}
-                </p>
-              </div>
-              <span className="inline-flex rounded-full border border-white/30 bg-white/15 px-2.5 py-0.5 text-xs font-semibold sm:hidden">
-                {formatRoleLabel(user.role)}
-              </span>
-              <button
-                type="button"
-                onClick={logout}
-                className="rounded-lg border border-white/35 bg-white/10 px-3 py-1.5 text-xs font-semibold text-brand-ink transition-colors hover:bg-white/20 sm:text-sm"
-              >
-                Cerrar sesión
-              </button>
-            </div>
-          )}
-        </div>
-      </header>
-
-      <div className="relative flex flex-1">
-        {/* Fondo oscuro para menú móvil */}
-        {mobileMenuOpen && (
+      {/* Menú lateral azul marino plano */}
+      <aside
+        id="sidebar-navigation"
+        aria-label="Navegación principal"
+        className={[
+          "fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-ink transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0",
+          mobileMenuOpen ? "translate-x-0" : "-translate-x-full",
+        ].join(" ")}
+      >
+        {/* Monograma tipográfico y marca */}
+        <div className="flex items-center gap-3 border-b border-sidebar-border px-5 py-4">
           <div
             aria-hidden="true"
-            onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 z-20 bg-ink/40 lg:hidden"
-          />
-        )}
-
-        {/* Navegación lateral */}
-        <aside
-          id="sidebar-navigation"
-          aria-label="Navegación principal"
-          className={[
-            "fixed inset-y-0 left-0 z-20 w-64 border-r border-line bg-surface pt-16 transition-transform duration-200 ease-out lg:static lg:translate-x-0 lg:pt-0",
-            mobileMenuOpen ? "translate-x-0" : "-translate-x-full",
-          ].join(" ")}
-        >
-          <div className="flex h-full flex-col justify-between p-4">
-            <nav aria-label="Secciones del sistema" className="space-y-1">
-              {user && (
-                <div className="mb-4 rounded-lg border border-line bg-canvas px-3 py-2.5 sm:hidden">
-                  <p className="truncate text-sm font-semibold text-ink">{user.name}</p>
-                  <p className="text-xs text-muted">Rol: {formatRoleLabel(user.role)}</p>
-                </div>
-              )}
-
-              {visibleNavItems.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={navLinkClasses}
-                >
-                  {item.label}
-                </NavLink>
-              ))}
-            </nav>
-
-            <div className="mt-6 rounded-lg border border-line bg-canvas p-3 text-xs text-muted">
-              Estimaciones de apoyo para RR. HH. Las decisiones finales siempre corresponden al
-              equipo humano.
-            </div>
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-white/25 bg-sidebar-surface"
+          >
+            <span className="font-serif text-[15px] font-semibold tracking-[0.03em] text-white">
+              RT
+            </span>
           </div>
-        </aside>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-white">
+              Retención de Talento
+            </p>
+            <p className="text-xs text-sidebar-muted">PY-RT-002</p>
+          </div>
+        </div>
 
-        {/* Contenido principal */}
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-6xl">
+        {/* Enlaces de navegación */}
+        <nav
+          aria-label="Secciones del sistema"
+          className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4"
+        >
+          {visibleNavItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                onClick={() => setMobileMenuOpen(false)}
+                className={navLinkClasses}
+              >
+                {({ isActive }) => (
+                  <>
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-y-1.5 left-0 w-[2px] bg-sidebar-accent"
+                      />
+                    )}
+                    <Icon
+                      aria-hidden="true"
+                      strokeWidth={1.5}
+                      className={[
+                        "h-[17px] w-[17px] shrink-0 transition-colors",
+                        isActive
+                          ? "text-white"
+                          : "text-sidebar-muted group-hover:text-sidebar-ink",
+                      ].join(" ")}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </>
+                )}
+              </NavLink>
+            );
+          })}
+        </nav>
+
+        {/* Aviso institucional al pie */}
+        <div className="border-t border-sidebar-border p-4">
+          <div className="rounded-control border border-sidebar-border bg-sidebar-surface p-3 text-xs leading-relaxed text-sidebar-muted">
+            Estimaciones de apoyo para RR. HH. Las decisiones finales siempre corresponden al
+            equipo humano.
+          </div>
+        </div>
+      </aside>
+
+      {/* Columna principal: barra superior blanca plana + contenido */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 border-b border-line bg-surface">
+          <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                aria-expanded={mobileMenuOpen}
+                aria-controls="sidebar-navigation"
+                aria-label={
+                  mobileMenuOpen
+                    ? "Cerrar menú de navegación"
+                    : "Abrir menú de navegación"
+                }
+                className="inline-flex items-center justify-center rounded-control border border-line bg-surface p-2 text-ink transition-colors hover:bg-canvas lg:hidden"
+              >
+                {mobileMenuOpen ? (
+                  <X aria-hidden="true" strokeWidth={1.5} className="h-[18px] w-[18px]" />
+                ) : (
+                  <Menu aria-hidden="true" strokeWidth={1.5} className="h-[18px] w-[18px]" />
+                )}
+              </button>
+
+              <div className="min-w-0">
+                <h1 className="truncate font-sans text-[15px] font-semibold text-ink sm:text-base">
+                  Retención Prescriptiva de Talento
+                </h1>
+                <p className="hidden text-xs text-muted sm:block">
+                  PY-RT-002 · Análisis predictivo y retención
+                </p>
+              </div>
+            </div>
+
+            {user && (
+              <div className="flex shrink-0 items-center gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand/15 bg-brand-soft text-xs font-semibold text-brand"
+                  >
+                    {getUserInitials(user.name)}
+                  </span>
+                  <div className="hidden text-left sm:block">
+                    <p className="text-sm font-medium leading-tight text-ink">
+                      {user.name}
+                    </p>
+                    <p className="text-xs text-muted">
+                      Rol: {formatRoleLabel(user.role)}
+                    </p>
+                  </div>
+                </div>
+
+                <Button variant="secondary" size="sm" onClick={logout}>
+                  <LogOut aria-hidden="true" strokeWidth={1.5} className="h-3.5 w-3.5 text-muted" />
+                  Cerrar sesión
+                </Button>
+              </div>
+            )}
+          </div>
+        </header>
+
+        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <div className="mx-auto max-w-6xl space-y-6">
             <Outlet />
           </div>
         </main>

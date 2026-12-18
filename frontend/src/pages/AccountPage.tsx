@@ -160,17 +160,17 @@ export function AccountPage() {
           </h3>
           <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
             <div>
-              <dt className="text-xs font-medium uppercase tracking-wide text-muted">Nombre</dt>
+              <dt className="text-xs font-medium text-muted">Nombre</dt>
               <dd className="mt-1 font-medium text-ink">{user.name}</dd>
             </div>
             <div>
-              <dt className="text-xs font-medium uppercase tracking-wide text-muted">
+              <dt className="text-xs font-medium text-muted">
                 Correo electrónico
               </dt>
               <dd className="mt-1 break-all text-ink">{user.email}</dd>
             </div>
             <div>
-              <dt className="text-xs font-medium uppercase tracking-wide text-muted">Rol</dt>
+              <dt className="text-xs font-medium text-muted">Rol</dt>
               <dd className="mt-1 text-ink">{formatRoleLabel(user.role)}</dd>
             </div>
           </dl>

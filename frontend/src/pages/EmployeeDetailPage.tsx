@@ -132,7 +132,7 @@ function RiskGauge({ probability, threshold, atRisk }: RiskGaugeProps) {
   const y1 = 100 - 74 * Math.sin(angle);
   const x2 = 100 + 90 * Math.cos(angle);
   const y2 = 100 - 90 * Math.sin(angle);
-  const strokeColor = atRisk ? "#b4420f" : "#1f7a56";
+  const strokeColor = atRisk ? "#b42318" : "#067647";
 
   return (
     <svg
@@ -144,7 +144,7 @@ function RiskGauge({ probability, threshold, atRisk }: RiskGaugeProps) {
       <path
         d="M10 100 A90 90 0 0 1 190 100"
         fill="none"
-        stroke="#e3e9ec"
+        stroke="#e4e2dc"
         strokeWidth="16"
       />
       <path
@@ -154,7 +154,7 @@ function RiskGauge({ probability, threshold, atRisk }: RiskGaugeProps) {
         strokeWidth="16"
         strokeDasharray={`${arcLength * clampedProb} ${arcLength}`}
       />
-      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#14232b" strokeWidth="2.5" />
+      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#101828" strokeWidth="2.5" />
     </svg>
   );
 }
@@ -622,7 +622,7 @@ export function EmployeeDetailPage() {
                   atRisk={riskDetail.at_risk}
                 />
                 <div>
-                  <p className="text-3xl font-bold tabular-nums text-ink">
+                  <p className="text-3xl font-semibold tabular-nums text-ink">
                     {formatPercent1(riskDetail.probability)}
                   </p>
                   <p className="text-xs text-muted">Probabilidad estimada de renuncia</p>
@@ -711,7 +711,7 @@ export function EmployeeDetailPage() {
                       >
                         <CartesianGrid
                           strokeDasharray="3 3"
-                          stroke="#dde4e8"
+                          stroke="#e4e2dc"
                           horizontal={false}
                         />
                         <XAxis
@@ -720,15 +720,15 @@ export function EmployeeDetailPage() {
                           tickFormatter={(value: number) =>
                             `${value > 0 ? "+" : ""}${value.toFixed(0)}`
                           }
-                          tick={{ fill: "#5b6b74", fontSize: 12 }}
+                          tick={{ fill: "#475467", fontSize: 12 }}
                         />
                         <YAxis
                           type="category"
                           dataKey="factor"
                           width={165}
-                          tick={{ fill: "#14232b", fontSize: 12 }}
+                          tick={{ fill: "#101828", fontSize: 12 }}
                         />
-                        <ReferenceLine x={0} stroke="#5b6b74" strokeWidth={1.5} />
+                        <ReferenceLine x={0} stroke="#475467" strokeWidth={1.5} />
                         <Tooltip content={<ShapTooltip />} />
                         <Bar dataKey="impactoPuntos" radius={[4, 4, 4, 4]} barSize={20}>
                           {shapChartData.map((entry) => (
@@ -736,10 +736,10 @@ export function EmployeeDetailPage() {
                               key={entry.variable}
                               fill={
                                 entry.neutro
-                                  ? "#5b6b74"
+                                  ? "#475467"
                                   : entry.aumenta
-                                    ? "#c2501d"
-                                    : "#1f7a8c"
+                                    ? "#c2410c"
+                                    : "#1d4f91"
                               }
                             />
                           ))}
@@ -989,7 +989,7 @@ export function EmployeeDetailPage() {
                         {/* Acciones sugeridas */}
                         {rec.acciones.length > 0 && (
                           <div className="mt-4 space-y-3">
-                            <h5 className="text-xs font-semibold uppercase tracking-wide text-muted">
+                            <h5 className="text-xs font-medium text-muted">
                               Acciones sugeridas
                             </h5>
                             <ul className="space-y-2.5">

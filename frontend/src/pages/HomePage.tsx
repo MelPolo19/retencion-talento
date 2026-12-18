@@ -288,7 +288,7 @@ export function HomePage() {
           <div className="flex flex-col gap-1 sm:min-w-[280px]">
             <label
               htmlFor="dashboard-dataset-select"
-              className="text-xs font-semibold uppercase tracking-wide text-muted"
+              className="text-xs font-medium text-muted"
             >
               Carga analizada
             </label>
@@ -482,11 +482,11 @@ export function HomePage() {
               aria-label="Indicadores principales"
               className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
             >
-              <article className="rounded-card border border-line bg-surface p-5 shadow-sm">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+              <article className="rounded-card border border-line bg-surface p-5">
+                <p className="text-xs font-medium text-muted">
                   Total de empleados
                 </p>
-                <p className="mt-2 text-3xl font-bold tabular-nums text-ink">
+                <p className="mt-2 text-3xl font-semibold tabular-nums text-ink">
                   {kpis.totalEmployees}
                 </p>
                 <p className="mt-1 text-xs text-muted">
@@ -494,20 +494,20 @@ export function HomePage() {
                 </p>
               </article>
 
-              <article className="rounded-card border border-line bg-surface p-5 shadow-sm">
+              <article className="rounded-card border border-line bg-surface p-5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  <p className="text-xs font-medium text-muted">
                     Empleados en riesgo
                   </p>
-                  <span className="rounded-full bg-risk-high-soft px-2 py-0.5 text-[11px] font-semibold text-risk-high">
+                  <span className="rounded-badge bg-risk-high-soft px-2 py-0.5 text-[11px] font-medium text-risk-high">
                     Riesgo elevado
                   </span>
                 </div>
                 <div className="mt-2 flex items-baseline gap-2">
-                  <p className="text-3xl font-bold tabular-nums text-risk-high">
+                  <p className="text-3xl font-semibold tabular-nums text-risk-high">
                     {kpis.atRiskCount}
                   </p>
-                  <span className="text-sm font-semibold tabular-nums text-ink">
+                  <span className="text-sm font-medium tabular-nums text-ink">
                     ({formatPercent1(kpis.atRiskRate)})
                   </span>
                 </div>
@@ -516,11 +516,11 @@ export function HomePage() {
                 </p>
               </article>
 
-              <article className="rounded-card border border-line bg-surface p-5 shadow-sm">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+              <article className="rounded-card border border-line bg-surface p-5">
+                <p className="text-xs font-medium text-muted">
                   Umbral del modelo
                 </p>
-                <p className="mt-2 text-3xl font-bold tabular-nums text-ink">
+                <p className="mt-2 text-3xl font-semibold tabular-nums text-ink">
                   {kpis.threshold !== null ? formatPercent1(kpis.threshold) : "—"}
                 </p>
                 <p className="mt-1 text-xs text-muted">
@@ -530,11 +530,11 @@ export function HomePage() {
                 </p>
               </article>
 
-              <article className="rounded-card border border-line bg-surface p-5 shadow-sm">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+              <article className="rounded-card border border-line bg-surface p-5">
+                <p className="text-xs font-medium text-muted">
                   Versión del modelo
                 </p>
-                <p className="mt-2 text-3xl font-bold text-brand">
+                <p className="mt-2 text-3xl font-semibold tabular-nums text-brand">
                   {formatModelVersion(kpis.modelVersion)}
                 </p>
                 <p className="mt-1 text-xs text-muted">
@@ -591,7 +591,7 @@ export function HomePage() {
                     >
                       <CartesianGrid
                         strokeDasharray="3 3"
-                        stroke="#dde4e8"
+                        stroke="#e4e2dc"
                         vertical={false}
                       />
                       <XAxis
@@ -600,36 +600,36 @@ export function HomePage() {
                         textAnchor="end"
                         interval={1}
                         height={56}
-                        tick={{ fill: "#5b6b74", fontSize: 11 }}
+                        tick={{ fill: "#475467", fontSize: 11 }}
                       />
                       <YAxis
                         allowDecimals={false}
-                        tick={{ fill: "#5b6b74", fontSize: 12 }}
+                        tick={{ fill: "#475467", fontSize: 12 }}
                       />
                       <Tooltip content={<HistogramTooltip threshold={kpis.threshold} />} />
                       <Bar
                         dataKey="lowRiskCount"
                         stackId="prob"
                         name="Riesgo bajo"
-                        fill="#1f7a56"
+                        fill="#067647"
                       />
                       <Bar
                         dataKey="atRiskCount"
                         stackId="prob"
                         name="Riesgo elevado"
-                        fill="#b4420f"
+                        fill="#b42318"
                         radius={[3, 3, 0, 0]}
                       />
                       {thresholdBinLabel !== null && kpis.threshold !== null && (
                         <ReferenceLine
                           x={thresholdBinLabel}
-                          stroke="#14232b"
+                          stroke="#101828"
                           strokeDasharray="4 4"
                           strokeWidth={2}
                           label={{
                             value: `Umbral ${formatPercent1(kpis.threshold)}`,
                             position: "top",
-                            fill: "#14232b",
+                            fill: "#101828",
                             fontSize: 11,
                             fontWeight: 600,
                           }}
@@ -675,25 +675,25 @@ export function HomePage() {
                     >
                       <CartesianGrid
                         strokeDasharray="3 3"
-                        stroke="#dde4e8"
+                        stroke="#e4e2dc"
                         horizontal={false}
                       />
                       <XAxis
                         type="number"
                         allowDecimals={false}
-                        tick={{ fill: "#5b6b74", fontSize: 12 }}
+                        tick={{ fill: "#475467", fontSize: 12 }}
                       />
                       <YAxis
                         type="category"
                         dataKey="department"
                         width={150}
-                        tick={{ fill: "#14232b", fontSize: 12 }}
+                        tick={{ fill: "#101828", fontSize: 12 }}
                       />
                       <Tooltip content={<DepartmentTooltip />} />
                       <Bar
                         dataKey="atRiskCount"
                         name="Riesgo elevado"
-                        fill="#b4420f"
+                        fill="#b42318"
                         radius={[0, 4, 4, 0]}
                         barSize={22}
                       />
@@ -756,7 +756,7 @@ export function HomePage() {
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full border-collapse text-left text-sm">
                   <thead>
-                    <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
+                    <tr className="border-b border-line text-xs uppercase tracking-[0.04em] text-muted">
                       <th scope="col" className="px-3 py-2.5 font-semibold">
                         Colaborador
                       </th>
