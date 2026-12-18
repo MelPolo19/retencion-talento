@@ -28,7 +28,7 @@ export function Badge({
   ...rest
 }: BadgeProps) {
   const classes = [
-    "inline-flex items-center gap-1 rounded-badge border px-2 py-0.5 text-xs font-medium leading-5",
+    "inline-flex items-center gap-1 whitespace-nowrap rounded-badge border px-2 py-0.5 text-xs font-medium leading-5",
     VARIANT_CLASSES[variant],
     className,
   ]

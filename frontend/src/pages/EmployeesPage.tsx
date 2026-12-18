@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { Download, Search, Users } from "lucide-react";
 import {
   api,
   isAbortError,
@@ -9,8 +10,20 @@ import {
   type EmployeeSortOption,
   type PredictionResponse,
 } from "../api";
+import {
+  Alert,
+  Badge,
+  Button,
+  buttonClasses,
+  Card,
+  EmptyState,
+  PageHeader,
+  Spinner,
+} from "../components/ui";
 import { EMPLOYEE_SEARCH_MAX_LENGTH, filterEmployees } from "../utils/employeeSearch";
 import { formatPercent1 } from "../utils/format";
+
+const SKELETON_ROWS = [0, 1, 2, 3, 4] as const;
 
 type RiskFilterSelection = "todos" | EmployeeRiskFilter;
 
@@ -288,184 +301,161 @@ export function EmployeesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <Link
-            to="/datasets"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:text-brand-hover hover:underline"
-          >
-            <span aria-hidden="true">←</span>
-            Volver a cargas CSV
-          </Link>
-          <h2 className="mt-2 text-2xl font-semibold text-ink">
-            {datasetId !== null
-              ? `Empleados de la carga #${datasetId}`
-              : "Lista de empleados"}
-          </h2>
-          <p className="mt-1 max-w-3xl text-sm text-muted">
-            Consulta la probabilidad estimada de renuncia por colaborador, filtra por nivel de
-            riesgo y accede al detalle explicativo y plan de retención.
-          </p>
-        </div>
+      <PageHeader
+        backTo="/datasets"
+        backLabel="Volver a cargas CSV"
+        title={
+          datasetId !== null
+            ? `Empleados de la carga #${datasetId}`
+            : "Lista de empleados"
+        }
+        description="Consulta la probabilidad estimada de renuncia por colaborador, filtra por nivel de riesgo y accede al detalle explicativo y plan de retención."
+        actions={
+          datasetId !== null ? (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                loading={exportingRisk}
+                onClick={() => void handleExport("risk")}
+              >
+                {!exportingRisk && (
+                  <Download aria-hidden="true" strokeWidth={1.5} className="h-3.5 w-3.5" />
+                )}
+                {exportingRisk ? "Descargando…" : "Exportar reporte de riesgo (CSV)"}
+              </Button>
 
-        {datasetId !== null && (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void handleExport("risk")}
-              disabled={exportingRisk}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-brand bg-surface px-3.5 py-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {exportingRisk ? (
-                <>
-                  <span
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={exportingPlans}
+                onClick={() => void handleExport("plans")}
+              >
+                {!exportingPlans && (
+                  <Download
                     aria-hidden="true"
-                    className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-brand border-t-transparent"
+                    strokeWidth={1.5}
+                    className="h-3.5 w-3.5 text-muted"
                   />
-                  Descargando…
-                </>
-              ) : (
-                "Exportar reporte de riesgo (CSV)"
-              )}
-            </button>
+                )}
+                {exportingPlans ? "Descargando…" : "Exportar planes (CSV)"}
+              </Button>
+            </>
+          ) : undefined
+        }
+      />
 
-            <button
-              type="button"
-              onClick={() => void handleExport("plans")}
-              disabled={exportingPlans}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {exportingPlans ? (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-ink border-t-transparent"
-                  />
-                  Descargando…
-                </>
-              ) : (
-                "Exportar planes (CSV)"
-              )}
-            </button>
-          </div>
-        )}
-      </div>
-
-      {exportError && (
-        <div
-          role="alert"
-          className="rounded-card border border-risk-high/30 bg-risk-high-soft px-4 py-3 text-sm font-medium text-risk-high"
-        >
-          {exportError}
-        </div>
-      )}
+      {exportError && <Alert variant="error">{exportError}</Alert>}
 
       {/* Aviso cuando aún no se calculó el riesgo */}
       {!loading && !error && hasPendingRisk && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex flex-col gap-3 rounded-card border border-risk-mid/35 bg-risk-mid-soft p-4 sm:flex-row sm:items-center sm:justify-between"
+        <Alert
+          variant="warning"
+          title="El riesgo de renuncia aún no ha sido calculado para esta carga"
+          className="items-center"
+          actions={
+            <Button
+              variant="primary"
+              size="md"
+              loading={predicting}
+              onClick={() => void handleCalculateRisk()}
+            >
+              {predicting ? "Calculando riesgo…" : "Calcular riesgo"}
+            </Button>
+          }
         >
-          <div>
-            <p className="text-sm font-semibold text-risk-mid">
-              El riesgo de renuncia aún no ha sido calculado para esta carga
-            </p>
-            <p className="mt-0.5 text-sm text-ink">
-              Ejecuta el cálculo de riesgo para obtener probabilidades, etiquetas de riesgo y
-              habilitar el análisis individual.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void handleCalculateRisk()}
-            disabled={predicting}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {predicting ? (
-              <>
-                <span
-                  aria-hidden="true"
-                  className="h-4 w-4 animate-spin rounded-full border-2 border-brand-ink border-t-transparent"
-                />
-                Calculando riesgo…
-              </>
-            ) : (
-              "Calcular riesgo"
-            )}
-          </button>
-        </div>
+          Ejecuta el cálculo de riesgo para obtener probabilidades, etiquetas de riesgo y
+          habilitar el análisis individual.
+        </Alert>
       )}
 
-      {predictError && (
-        <div
-          role="alert"
-          className="rounded-card border border-risk-high/30 bg-risk-high-soft px-4 py-3 text-sm font-medium text-risk-high"
-        >
-          {predictError}
-        </div>
-      )}
+      {predictError && <Alert variant="error">{predictError}</Alert>}
 
       {predictionSummary && !hasPendingRisk && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="rounded-card border border-risk-low/30 bg-risk-low-soft/70 px-4 py-3 text-sm text-ink"
-        >
-          <span className="font-semibold text-risk-low">Riesgo calculado correctamente:</span>{" "}
-          {predictionSummary.at_risk} de {predictionSummary.employees} empleados con riesgo
-          elevado (umbral {formatPercent1(predictionSummary.threshold)}, modelo{" "}
-          {predictionSummary.model_version.startsWith("v")
-            ? predictionSummary.model_version
-            : `v${predictionSummary.model_version}`}
-          ).
-        </div>
+        <Alert variant="success">
+          <span className="font-semibold">Riesgo calculado correctamente:</span>{" "}
+          <span className="font-normal text-ink">
+            {predictionSummary.at_risk} de {predictionSummary.employees} empleados con riesgo
+            elevado (umbral {formatPercent1(predictionSummary.threshold)}, modelo{" "}
+            {predictionSummary.model_version.startsWith("v")
+              ? predictionSummary.model_version
+              : `v${predictionSummary.model_version}`}
+            ).
+          </span>
+        </Alert>
       )}
 
       {/* Indicadores rápidos de la consulta actual */}
       {!loading && !error && employees.length > 0 && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-card border border-line bg-surface p-4">
-            <p className="text-xs font-medium text-muted">Colaboradores en esta vista</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{totalItems}</p>
-          </div>
-          <div className="rounded-card border border-line bg-surface p-4">
-            <p className="text-xs font-medium text-muted">Riesgo elevado</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums text-risk-high">
+          <Card padding="sm">
+            <p className="text-label text-muted">Colaboradores en esta vista</p>
+            <p className="mt-1 font-sans text-2xl font-semibold tabular-nums text-ink">
+              {totalItems}
+            </p>
+          </Card>
+          <Card padding="sm">
+            <p className="text-label text-muted">Riesgo elevado</p>
+            <p className="mt-1 font-sans text-2xl font-semibold tabular-nums text-risk-high">
               {hasPendingRisk ? "—" : highRiskCount}
             </p>
-          </div>
-          <div className="rounded-card border border-line bg-surface p-4">
-            <p className="text-xs font-medium text-muted">Riesgo bajo</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums text-risk-low">
+          </Card>
+          <Card padding="sm">
+            <p className="text-label text-muted">Riesgo bajo</p>
+            <p className="mt-1 font-sans text-2xl font-semibold tabular-nums text-risk-low">
               {hasPendingRisk ? "—" : lowRiskCount}
             </p>
-          </div>
+          </Card>
         </div>
       )}
 
-      <section
-        aria-labelledby="employees-table-heading"
-        className="rounded-card border border-line bg-surface p-5 shadow-sm sm:p-6"
-      >
-        <div className="flex flex-col gap-4 border-b border-line pb-4">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <h3 id="employees-table-heading" className="text-lg font-semibold text-ink">
-                Listado de colaboradores
-              </h3>
-              <p className="text-xs text-muted">
-                Filtros de riesgo y orden aplicados desde el servidor; búsqueda instantánea en la
-                lista cargada.
-              </p>
+      <Card as="section" padding="none" aria-labelledby="employees-table-heading">
+        <div className="border-b border-line px-5 py-4 sm:px-6">
+          <div>
+            <h3 id="employees-table-heading" className="text-section-title text-ink">
+              Listado de colaboradores
+            </h3>
+            <p className="mt-0.5 text-xs text-muted/85">
+              Filtros de riesgo y orden aplicados desde el servidor; búsqueda instantánea en la
+              lista cargada.
+            </p>
+          </div>
+
+          {/* Barra de herramientas: buscador, filtro segmentado y ordenamiento */}
+          <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            {/* Búsqueda en cliente */}
+            <div className="flex min-w-0 flex-1 items-center gap-2 lg:max-w-sm">
+              <label
+                htmlFor="employees-search-input"
+                className="shrink-0 text-xs font-medium text-muted"
+              >
+                Buscar
+              </label>
+              <div className="relative min-w-0 flex-1">
+                <Search
+                  aria-hidden="true"
+                  strokeWidth={1.5}
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+                />
+                <input
+                  id="employees-search-input"
+                  type="text"
+                  value={searchQuery}
+                  maxLength={EMPLOYEE_SEARCH_MAX_LENGTH}
+                  disabled={loading || datasetId === null}
+                  placeholder="Número, departamento o puesto"
+                  onChange={(event) => handleSearchChange(event.target.value)}
+                  className="w-full rounded-control border border-line bg-surface py-1.5 pl-9 pr-3 text-sm text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
+                />
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              {/* Filtro de riesgo */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center lg:shrink-0 lg:flex-nowrap">
+              {/* Control segmentado para filtro de riesgo */}
               <div
                 role="group"
                 aria-label="Filtrar por nivel de riesgo"
-                className="flex flex-wrap items-center gap-1.5"
+                className="grid grid-cols-3 rounded-control border border-line bg-canvas p-0.5 sm:inline-flex sm:items-center"
               >
                 {FILTER_OPTIONS.map((option) => {
                   const active = riskFilter === option.value;
@@ -477,10 +467,10 @@ export function EmployeesPage() {
                       disabled={loading || datasetId === null}
                       onClick={() => handleFilterChange(option.value)}
                       className={[
-                        "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                        "whitespace-nowrap rounded-[4px] px-2.5 py-1.5 text-center text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
                         active
-                          ? "border-brand bg-brand text-brand-ink"
-                          : "border-line bg-surface text-ink hover:bg-canvas",
+                          ? "bg-brand text-brand-ink"
+                          : "text-muted hover:text-ink",
                       ].join(" ")}
                     >
                       {option.label}
@@ -493,7 +483,7 @@ export function EmployeesPage() {
               <div className="flex items-center gap-2">
                 <label
                   htmlFor="employees-sort-select"
-                  className="text-xs font-medium text-muted"
+                  className="shrink-0 text-xs font-medium text-muted"
                 >
                   Ordenar
                 </label>
@@ -504,7 +494,7 @@ export function EmployeesPage() {
                   onChange={(event) =>
                     handleSortChange(event.target.value as EmployeeSortOption)
                   }
-                  className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="w-full min-w-0 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-brand/50 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60 sm:w-auto lg:max-w-[195px] xl:max-w-none"
                 >
                   <option value="-probability">Mayor probabilidad primero</option>
                   <option value="probability">Menor probabilidad primero</option>
@@ -512,100 +502,95 @@ export function EmployeesPage() {
               </div>
             </div>
           </div>
-
-          {/* Búsqueda en cliente */}
-          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-            <label
-              htmlFor="employees-search-input"
-              className="text-xs font-medium text-muted"
-            >
-              Buscar
-            </label>
-            <input
-              id="employees-search-input"
-              type="text"
-              value={searchQuery}
-              maxLength={EMPLOYEE_SEARCH_MAX_LENGTH}
-              disabled={loading || datasetId === null}
-              placeholder="Número, departamento o puesto"
-              onChange={(event) => handleSearchChange(event.target.value)}
-              className="w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink placeholder:text-muted transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60 sm:max-w-sm"
-            />
-          </div>
         </div>
 
-        {/* Estado de carga */}
+        {/* Estado de carga con filas esqueleto sutiles */}
         {loading && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="mt-6 flex items-center gap-3 rounded-lg border border-line bg-canvas px-4 py-6 text-sm text-muted"
-          >
-            <span
-              aria-hidden="true"
-              className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent"
-            />
-            Cargando lista de empleados…
+          <div role="status" aria-live="polite" className="px-5 py-6 sm:px-6">
+            <div className="flex items-center gap-3 text-sm text-muted">
+              <Spinner size="sm" className="text-brand" />
+              Cargando lista de empleados…
+            </div>
+            <div aria-hidden="true" className="mt-5 divide-y divide-line border-t border-line">
+              {SKELETON_ROWS.map((row) => (
+                <div
+                  key={row}
+                  className="grid grid-cols-12 items-center gap-3 py-3.5 animate-pulse motion-reduce:animate-none"
+                >
+                  <div className="col-span-2 h-3.5 rounded bg-line/70" />
+                  <div className="col-span-3 h-3.5 rounded bg-line/60" />
+                  <div className="col-span-3 h-3.5 rounded bg-line/60" />
+                  <div className="col-span-2 h-3.5 rounded bg-line/60" />
+                  <div className="col-span-2 ml-auto h-3.5 w-16 rounded bg-line/70" />
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
         {/* Estado de error */}
         {!loading && error && (
-          <div
-            role="alert"
-            className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-risk-high/30 bg-risk-high-soft px-4 py-4 text-sm text-risk-high"
-          >
-            <span className="font-medium">{error}</span>
-            {datasetId !== null && (
-              <button
-                type="button"
-                onClick={() => void fetchEmployees(datasetId, riskFilter, sortOrder)}
-                className="rounded-lg bg-surface px-3 py-1.5 text-xs font-semibold text-risk-high ring-1 ring-risk-high/30 hover:bg-canvas"
-              >
-                Reintentar
-              </button>
-            )}
+          <div className="p-5 sm:p-6">
+            <Alert
+              variant="error"
+              actions={
+                datasetId !== null ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void fetchEmployees(datasetId, riskFilter, sortOrder)}
+                  >
+                    Reintentar
+                  </Button>
+                ) : undefined
+              }
+            >
+              {error}
+            </Alert>
           </div>
         )}
 
         {/* Estado vacío */}
         {!loading && !error && employees.length === 0 && (
-          <div className="mt-6 rounded-lg border border-dashed border-line bg-canvas px-4 py-8 text-center">
-            <p className="text-sm font-semibold text-ink">No se encontraron empleados</p>
-            <p className="mt-1 text-sm text-muted">
-              {riskFilter !== "todos"
-                ? "No hay colaboradores que coincidan con el filtro de riesgo seleccionado."
-                : "Esta carga no contiene registros de colaboradores."}
-            </p>
-            {riskFilter !== "todos" && (
-              <button
-                type="button"
-                onClick={() => handleFilterChange("todos")}
-                className="mt-4 rounded-lg border border-brand bg-surface px-3.5 py-2 text-sm font-semibold text-brand hover:bg-brand-soft"
-              >
-                Ver todos los empleados
-              </button>
-            )}
+          <div className="p-5 sm:p-6">
+            <EmptyState
+              icon={<Users aria-hidden="true" strokeWidth={1.5} className="h-5 w-5" />}
+              title="No se encontraron empleados"
+              description={
+                riskFilter !== "todos"
+                  ? "No hay colaboradores que coincidan con el filtro de riesgo seleccionado."
+                  : "Esta carga no contiene registros de colaboradores."
+              }
+              action={
+                riskFilter !== "todos" ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleFilterChange("todos")}
+                  >
+                    Ver todos los empleados
+                  </Button>
+                ) : undefined
+              }
+            />
           </div>
         )}
 
         {/* Estado sin coincidencias de búsqueda */}
         {!loading && !error && employees.length > 0 && filteredEmployees.length === 0 && (
-          <div className="mt-6 rounded-lg border border-dashed border-line bg-canvas px-4 py-8 text-center">
-            <p className="text-sm font-semibold text-ink">
-              No se encontraron empleados que coincidan con la búsqueda
-            </p>
-            <p className="mt-1 text-sm text-muted">
-              No hay resultados para «{trimmedSearch}»
-              {riskFilter !== "todos" ? " con el filtro de riesgo seleccionado" : ""}.
-            </p>
-            <button
-              type="button"
-              onClick={handleClearSearch}
-              className="mt-4 rounded-lg border border-brand bg-surface px-3.5 py-2 text-sm font-semibold text-brand hover:bg-brand-soft"
-            >
-              Limpiar búsqueda
-            </button>
+          <div className="p-5 sm:p-6">
+            <EmptyState
+              icon={<Search aria-hidden="true" strokeWidth={1.5} className="h-5 w-5" />}
+              title="No se encontraron empleados que coincidan con la búsqueda"
+              description={`No hay resultados para «${trimmedSearch}»${
+                riskFilter !== "todos" ? " con el filtro de riesgo seleccionado" : ""
+              }.`}
+              action={
+                <Button variant="outline" size="sm" onClick={handleClearSearch}>
+                  Limpiar búsqueda
+                </Button>
+              }
+            />
           </div>
         )}
 
@@ -613,40 +598,45 @@ export function EmployeesPage() {
         {!loading && !error && filteredEmployees.length > 0 && (
           <>
             {predictionSummary && (
-              <p className="mt-4 rounded-lg border border-line bg-canvas px-3.5 py-2 text-xs text-muted">
-                Umbral de riesgo del modelo:{" "}
-                <span className="font-semibold tabular-nums text-ink">
-                  {formatPercent1(predictionSummary.threshold)}
-                </span>
-                . Se marca Riesgo elevado cuando la probabilidad es igual o mayor al umbral.
-              </p>
+              <div className="border-b border-line bg-canvas/50 px-5 py-2.5 sm:px-6">
+                <p className="text-xs text-muted">
+                  Umbral de riesgo del modelo:{" "}
+                  <span className="font-semibold tabular-nums text-ink">
+                    {formatPercent1(predictionSummary.threshold)}
+                  </span>
+                  . Se marca Riesgo elevado cuando la probabilidad es igual o mayor al umbral.
+                </p>
+              </div>
             )}
 
-            <div className="mt-4 overflow-x-auto">
+            <div className="max-h-[640px] overflow-auto">
               <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line text-xs uppercase tracking-[0.04em] text-muted">
-                    <th scope="col" className="px-3 py-2.5 font-semibold">
+                <thead className="sticky top-0 z-10 bg-canvas">
+                  <tr className="border-b border-line text-[11px] font-medium uppercase tracking-[0.06em] text-muted">
+                    <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
                       Colaborador
                     </th>
-                    <th scope="col" className="px-3 py-2.5 font-semibold">
+                    <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
                       Departamento
                     </th>
-                    <th scope="col" className="px-3 py-2.5 font-semibold">
+                    <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
                       Puesto
                     </th>
-                    <th scope="col" className="px-3 py-2.5 font-semibold">
+                    <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
                       Probabilidad
                     </th>
-                    <th scope="col" className="px-3 py-2.5 font-semibold">
+                    <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
                       Riesgo
                     </th>
-                    <th scope="col" className="px-3 py-2.5 text-right font-semibold">
+                    <th
+                      scope="col"
+                      className="whitespace-nowrap px-4 py-3 text-right font-medium sm:px-5"
+                    >
                       Acción
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-line">
                   {visibleEmployees.map((employee) => {
                     const hasProbability = employee.probability !== null;
                     const probValue = employee.probability ?? 0;
@@ -656,22 +646,19 @@ export function EmployeesPage() {
                     return (
                       <tr
                         key={employee.employee_id}
-                        className="border-b border-line transition-colors last:border-b-0 hover:bg-brand-soft/40"
+                        className="transition-colors hover:bg-canvas/70"
                       >
-                        <td className="whitespace-nowrap px-3 py-3 font-semibold tabular-nums text-ink">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-semibold tabular-nums text-ink sm:px-5">
                           EMP-{employee.employee_id}
                         </td>
-                        <td className="px-3 py-3 text-ink">{employee.department}</td>
-                        <td className="px-3 py-3 text-ink">{employee.job_role}</td>
-                        <td className="whitespace-nowrap px-3 py-3">
+                        <td className="px-4 py-3.5 text-ink sm:px-5">{employee.department}</td>
+                        <td className="px-4 py-3.5 text-ink sm:px-5">{employee.job_role}</td>
+                        <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
                           {hasProbability ? (
-                            <div className="flex items-center gap-2.5">
-                              <span className="w-14 font-semibold tabular-nums text-ink">
-                                {formatPercent1(probValue)}
-                              </span>
+                            <div className="flex items-center gap-3">
                               <div
                                 aria-hidden="true"
-                                className="h-2 w-24 overflow-hidden rounded-full bg-line"
+                                className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-line"
                               >
                                 <div
                                   className={[
@@ -681,31 +668,32 @@ export function EmployeesPage() {
                                   style={{ width: `${clampedPct}%` }}
                                 />
                               </div>
+                              <span className="w-14 text-right font-medium tabular-nums text-ink">
+                                {formatPercent1(probValue)}
+                              </span>
                             </div>
                           ) : (
                             <span className="text-xs text-muted">Sin calcular</span>
                           )}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3">
+                        <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
                           {employee.at_risk === null ? (
-                            <span className="inline-block rounded-full bg-canvas px-2.5 py-0.5 text-xs font-semibold text-muted">
-                              Sin calcular
-                            </span>
+                            <Badge variant="neutro">Sin calcular</Badge>
                           ) : isHighRisk ? (
-                            <span className="inline-block rounded-full bg-risk-high-soft px-2.5 py-0.5 text-xs font-semibold text-risk-high">
-                              Riesgo elevado
-                            </span>
+                            <Badge variant="alto">Riesgo elevado</Badge>
                           ) : (
-                            <span className="inline-block rounded-full bg-risk-low-soft px-2.5 py-0.5 text-xs font-semibold text-risk-low">
-                              Riesgo bajo
-                            </span>
+                            <Badge variant="bajo">Riesgo bajo</Badge>
                           )}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-right">
+                        <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">
                           {hasProbability && datasetId !== null ? (
                             <Link
                               to={`/datasets/${datasetId}/employees/${employee.employee_id}`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-brand bg-surface px-3 py-1.5 text-xs font-semibold text-brand transition-colors hover:bg-brand-soft"
+                              className={buttonClasses({
+                                variant: "ghost",
+                                size: "sm",
+                                className: "text-brand hover:bg-brand-soft/60 hover:text-brand-hover",
+                              })}
                             >
                               Ver detalle
                               <span aria-hidden="true">→</span>
@@ -724,9 +712,9 @@ export function EmployeesPage() {
             {/* Paginación en cliente (25 filas por página) */}
             <nav
               aria-label="Paginación de empleados"
-              className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-line pt-4 sm:flex-row"
+              className="flex flex-col items-center justify-between gap-3 border-t border-line px-5 py-3.5 sm:flex-row sm:px-6"
             >
-              <p className="text-xs text-muted">
+              <p className="text-xs tabular-nums text-muted">
                 Mostrando <span className="font-semibold text-ink">{firstShown}</span>–
                 <span className="font-semibold text-ink">{lastShown}</span> de{" "}
                 <span className="font-semibold text-ink">{totalItems}</span> empleados · Página{" "}
@@ -735,27 +723,27 @@ export function EmployeesPage() {
               </p>
 
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   disabled={safePage <= 1}
                   onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                  className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Anterior
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
                   disabled={safePage >= totalPages}
                   onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-                  className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Siguiente
-                </button>
+                </Button>
               </div>
             </nav>
           </>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

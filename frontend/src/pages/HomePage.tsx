@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { FileSpreadsheet, Users } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -19,6 +20,16 @@ import {
   type ModelInfoResponse,
 } from "../api";
 import {
+  Alert,
+  Badge,
+  Button,
+  buttonClasses,
+  Card,
+  EmptyState,
+  PageHeader,
+  Spinner,
+} from "../components/ui";
+import {
   buildDepartmentChartAriaLabel,
   buildDepartmentRiskSummary,
   buildHistogramAriaLabel,
@@ -35,6 +46,17 @@ import {
 import { formatDateTime, formatPercent1 } from "../utils/format";
 
 const TOP_RISK_LIMIT = 10;
+const CHART_FONT_FAMILY = '"Inter Variable", "Inter", system-ui, sans-serif';
+const CHART_AXIS_TICK = {
+  fill: "#475467",
+  fontSize: 12,
+  fontFamily: CHART_FONT_FAMILY,
+};
+const CHART_AXIS_LINE = { stroke: "#e4e2dc", strokeWidth: 1 };
+
+function formatDatasetOptionLabel(dataset: DatasetListItem): string {
+  return `${dataset.filename} (${dataset.rows} filas · ${formatDateTime(dataset.created_at)})`;
+}
 
 interface HistogramTooltipProps {
   active?: boolean;
@@ -52,7 +74,7 @@ function HistogramTooltip({ active, payload, threshold }: HistogramTooltipProps)
   }
 
   return (
-    <div className="rounded-lg border border-line bg-surface p-3 text-xs shadow-md">
+    <div className="rounded-control border border-line bg-surface px-3 py-2.5 text-xs">
       <p className="font-semibold text-ink">Tramo {bin.label}</p>
       <p className="mt-1 text-ink">
         Total: <span className="font-semibold tabular-nums">{bin.count}</span>{" "}
@@ -65,7 +87,7 @@ function HistogramTooltip({ active, payload, threshold }: HistogramTooltipProps)
         Riesgo bajo: <span className="font-semibold tabular-nums">{bin.lowRiskCount}</span>
       </p>
       {bin.containsThreshold && threshold !== null && (
-        <p className="mt-1 border-t border-line pt-1 font-medium text-muted">
+        <p className="mt-1.5 border-t border-line pt-1.5 font-medium text-muted">
           Incluye el umbral del modelo ({formatPercent1(threshold)})
         </p>
       )}
@@ -88,7 +110,7 @@ function DepartmentTooltip({ active, payload }: DepartmentTooltipProps) {
   }
 
   return (
-    <div className="rounded-lg border border-line bg-surface p-3 text-xs shadow-md">
+    <div className="rounded-control border border-line bg-surface px-3 py-2.5 text-xs">
       <p className="font-semibold text-ink">{stat.department}</p>
       <p className="mt-1 text-risk-high">
         Riesgo elevado:{" "}
@@ -268,119 +290,105 @@ export function HomePage() {
     [datasets, selectedDatasetId],
   );
 
-  const departmentChartHeight = Math.max(220, departmentStats.length * 48 + 32);
+  const selectedDatasetLabel = selectedDataset
+    ? formatDatasetOptionLabel(selectedDataset)
+    : undefined;
+
+  const departmentChartHeight = Math.max(240, departmentStats.length * 48 + 32);
 
   return (
     <section aria-labelledby="home-heading" className="space-y-6">
       {/* Encabezado y selector de carga */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 id="home-heading" className="text-2xl font-semibold text-ink">
-            Panel de riesgo de renuncia
-          </h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted">
-            Resumen general de la distribución de riesgo, áreas con mayor concentración de casos
-            y colaboradores prioritarios por carga analizada.
-          </p>
-        </div>
-
-        {!datasetsLoading && !datasetsError && datasets.length > 0 && (
-          <div className="flex flex-col gap-1 sm:min-w-[280px]">
-            <label
-              htmlFor="dashboard-dataset-select"
-              className="text-xs font-medium text-muted"
-            >
-              Carga analizada
-            </label>
-            <select
-              id="dashboard-dataset-select"
-              value={selectedDatasetId ?? ""}
-              onChange={(event) => {
-                const nextId = Number(event.target.value);
-                if (Number.isSafeInteger(nextId) && nextId > 0) {
-                  setSelectedDatasetId(nextId);
-                }
-              }}
-              className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-sm transition-colors hover:border-brand/50"
-            >
-              {datasets.map((dataset) => (
-                <option key={dataset.id} value={dataset.id}>
-                  {dataset.filename} ({dataset.rows} filas ·{" "}
-                  {formatDateTime(dataset.created_at)})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
+      <PageHeader
+        headingId="home-heading"
+        title="Panel de riesgo de renuncia"
+        description="Resumen general de la distribución de riesgo, áreas con mayor concentración de casos y colaboradores prioritarios por carga analizada."
+        actions={
+          !datasetsLoading && !datasetsError && datasets.length > 0 ? (
+            <div className="flex w-full min-w-0 flex-col gap-1 sm:w-72 md:w-80">
+              <label
+                htmlFor="dashboard-dataset-select"
+                className="text-label text-muted"
+              >
+                Carga analizada
+              </label>
+              <select
+                id="dashboard-dataset-select"
+                title={selectedDatasetLabel}
+                value={selectedDatasetId ?? ""}
+                onChange={(event) => {
+                  const nextId = Number(event.target.value);
+                  if (Number.isSafeInteger(nextId) && nextId > 0) {
+                    setSelectedDatasetId(nextId);
+                  }
+                }}
+                className="w-full min-w-0 truncate rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink transition-colors hover:border-brand/50 focus:border-brand"
+              >
+                {datasets.map((dataset) => {
+                  const optionLabel = formatDatasetOptionLabel(dataset);
+                  return (
+                    <option key={dataset.id} value={dataset.id} title={optionLabel}>
+                      {optionLabel}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          ) : undefined
+        }
+      />
 
       {/* Estado de carga inicial de datasets */}
       {datasetsLoading && (
-        <div
+        <Card
           role="status"
           aria-live="polite"
-          className="flex items-center gap-3 rounded-card border border-line bg-surface px-5 py-6 text-sm text-muted shadow-sm"
+          className="flex items-center gap-3 text-sm text-muted"
         >
-          <span
-            aria-hidden="true"
-            className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent"
-          />
+          <Spinner size="sm" className="text-brand" />
           Cargando cargas de datos disponibles…
-        </div>
+        </Card>
       )}
 
       {/* Error al cargar lista de datasets */}
       {!datasetsLoading && datasetsError && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-risk-high/30 bg-risk-high-soft px-5 py-4 text-sm text-risk-high"
+        <Alert
+          variant="error"
+          actions={
+            <Button variant="secondary" size="sm" onClick={() => void loadDatasets()}>
+              Reintentar
+            </Button>
+          }
         >
-          <span className="font-medium">{datasetsError}</span>
-          <button
-            type="button"
-            onClick={() => void loadDatasets()}
-            className="rounded-lg bg-surface px-3.5 py-1.5 text-xs font-semibold text-risk-high ring-1 ring-risk-high/30 hover:bg-canvas"
-          >
-            Reintentar
-          </button>
-        </div>
+          {datasetsError}
+        </Alert>
       )}
 
       {/* Estado vacío: sin cargas registradas */}
       {!datasetsLoading && !datasetsError && datasets.length === 0 && (
-        <div className="rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center shadow-sm">
-          <h3 className="text-base font-semibold text-ink">
-            No hay cargas de datos registradas todavía
-          </h3>
-          <p className="mx-auto mt-2 max-w-lg text-sm text-muted">
-            Para visualizar el panel de riesgo, primero sube un archivo CSV de colaboradores y
-            ejecuta el cálculo de riesgo.
-          </p>
-          <div className="mt-5">
-            <Link
-              to="/datasets"
-              className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-hover"
-            >
+        <EmptyState
+          icon={<FileSpreadsheet aria-hidden="true" strokeWidth={1.5} className="h-5 w-5" />}
+          title="No hay cargas de datos registradas todavía"
+          description="Para visualizar el panel de riesgo, primero sube un archivo CSV de colaboradores y ejecuta el cálculo de riesgo."
+          action={
+            <Link to="/datasets" className={buttonClasses({ variant: "primary", size: "md" })}>
               Ir a cargas CSV
               <span aria-hidden="true">→</span>
             </Link>
-          </div>
-        </div>
+          }
+        />
       )}
 
       {/* Estado de carga de empleados e información del modelo */}
       {!datasetsLoading && !datasetsError && selectedDatasetId !== null && dashboardLoading && (
-        <div
+        <Card
           role="status"
           aria-live="polite"
-          className="flex items-center gap-3 rounded-card border border-line bg-surface px-5 py-6 text-sm text-muted shadow-sm"
+          className="flex items-center gap-3 text-sm text-muted"
         >
-          <span
-            aria-hidden="true"
-            className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent"
-          />
+          <Spinner size="sm" className="text-brand" />
           Cargando indicadores del panel de riesgo…
-        </div>
+        </Card>
       )}
 
       {/* Error al cargar datos del panel */}
@@ -389,19 +397,20 @@ export function HomePage() {
         selectedDatasetId !== null &&
         !dashboardLoading &&
         dashboardError && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-risk-high/30 bg-risk-high-soft px-5 py-4 text-sm text-risk-high"
+          <Alert
+            variant="error"
+            actions={
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void loadDashboardData(selectedDatasetId)}
+              >
+                Reintentar
+              </Button>
+            }
           >
-            <span className="font-medium">{dashboardError}</span>
-            <button
-              type="button"
-              onClick={() => void loadDashboardData(selectedDatasetId)}
-              className="rounded-lg bg-surface px-3.5 py-1.5 text-xs font-semibold text-risk-high ring-1 ring-risk-high/30 hover:bg-canvas"
-            >
-              Reintentar
-            </button>
-          </div>
+            {dashboardError}
+          </Alert>
         )}
 
       {/* Carga seleccionada sin registros de empleados */}
@@ -411,24 +420,17 @@ export function HomePage() {
         !dashboardLoading &&
         !dashboardError &&
         employees.length === 0 && (
-          <div className="rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center shadow-sm">
-            <h3 className="text-base font-semibold text-ink">
-              Esta carga no contiene colaboradores registrados
-            </h3>
-            <p className="mx-auto mt-2 max-w-lg text-sm text-muted">
-              Selecciona otra carga en el selector superior o sube un nuevo archivo CSV para
-              analizar el riesgo de renuncia.
-            </p>
-            <div className="mt-5">
-              <Link
-                to="/datasets"
-                className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-hover"
-              >
+          <EmptyState
+            icon={<Users aria-hidden="true" strokeWidth={1.5} className="h-5 w-5" />}
+            title="Esta carga no contiene colaboradores registrados"
+            description="Selecciona otra carga en el selector superior o sube un nuevo archivo CSV para analizar el riesgo de renuncia."
+            action={
+              <Link to="/datasets" className={buttonClasses({ variant: "primary", size: "md" })}>
                 Ir a cargas CSV
                 <span aria-hidden="true">→</span>
               </Link>
-            </div>
-          </div>
+            }
+          />
         )}
 
       {/* Aviso cuando aún no se ejecutó predict (probability es null) */}
@@ -439,33 +441,23 @@ export function HomePage() {
         !dashboardError &&
         employees.length > 0 &&
         pendingRisk && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="rounded-card border border-risk-mid/35 bg-risk-mid-soft p-6 shadow-sm"
-          >
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h3 className="text-base font-semibold text-risk-mid">
-                  El riesgo de renuncia aún no ha sido calculado para esta carga
-                </h3>
-                <p className="mt-1 max-w-2xl text-sm text-ink">
-                  {selectedDataset ? `La carga "${selectedDataset.filename}"` : "Esta carga"}{" "}
-                  tiene {employees.length}{" "}
-                  {employees.length === 1 ? "empleado registrado" : "empleados registrados"}, pero
-                  todavía no se ha ejecutado el modelo predictivo. Ve a la sección de cargas CSV
-                  para calcular el riesgo.
-                </p>
-              </div>
-              <Link
-                to="/datasets"
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-hover"
-              >
+          <Alert
+            variant="warning"
+            title="El riesgo de renuncia aún no ha sido calculado para esta carga"
+            className="items-center p-5"
+            actions={
+              <Link to="/datasets" className={buttonClasses({ variant: "primary", size: "md" })}>
                 Calcular riesgo en cargas CSV
                 <span aria-hidden="true">→</span>
               </Link>
-            </div>
-          </div>
+            }
+          >
+            {selectedDataset ? `La carga "${selectedDataset.filename}"` : "Esta carga"} tiene{" "}
+            {employees.length}{" "}
+            {employees.length === 1 ? "empleado registrado" : "empleados registrados"}, pero
+            todavía no se ha ejecutado el modelo predictivo. Ve a la sección de cargas CSV para
+            calcular el riesgo.
+          </Alert>
         )}
 
       {/* Panel completo cuando existen predicciones */}
@@ -482,97 +474,89 @@ export function HomePage() {
               aria-label="Indicadores principales"
               className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
             >
-              <article className="rounded-card border border-line bg-surface p-5">
-                <p className="text-xs font-medium text-muted">
-                  Total de empleados
-                </p>
-                <p className="mt-2 text-3xl font-semibold tabular-nums text-ink">
+              <Card as="article" padding="md" className="flex flex-col justify-between">
+                <p className="text-label text-muted">Total de empleados</p>
+                <p className="mt-2 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
                   {kpis.totalEmployees}
                 </p>
-                <p className="mt-1 text-xs text-muted">
+                <p className="mt-1.5 text-xs text-muted">
                   Colaboradores evaluados en la carga
                 </p>
-              </article>
+              </Card>
 
-              <article className="rounded-card border border-line bg-surface p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-muted">
-                    Empleados en riesgo
-                  </p>
-                  <span className="rounded-badge bg-risk-high-soft px-2 py-0.5 text-[11px] font-medium text-risk-high">
-                    Riesgo elevado
-                  </span>
+              <Card as="article" padding="md" className="flex flex-col justify-between">
+                <p className="text-label text-muted">Empleados en riesgo</p>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-baseline gap-1.5">
+                    <p className="font-sans text-3xl font-semibold tracking-tight tabular-nums text-risk-high">
+                      {kpis.atRiskCount}
+                    </p>
+                    <span className="text-sm font-medium tabular-nums text-muted">
+                      ({formatPercent1(kpis.atRiskRate)})
+                    </span>
+                  </div>
+                  <Badge variant="alto">Riesgo elevado</Badge>
                 </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <p className="text-3xl font-semibold tabular-nums text-risk-high">
-                    {kpis.atRiskCount}
-                  </p>
-                  <span className="text-sm font-medium tabular-nums text-ink">
-                    ({formatPercent1(kpis.atRiskRate)})
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-muted">
+                <p className="mt-1.5 text-xs text-muted">
                   Riesgo bajo: {kpis.lowRiskCount} colaboradores
                 </p>
-              </article>
+              </Card>
 
-              <article className="rounded-card border border-line bg-surface p-5">
-                <p className="text-xs font-medium text-muted">
-                  Umbral del modelo
-                </p>
-                <p className="mt-2 text-3xl font-semibold tabular-nums text-ink">
+              <Card as="article" padding="md" className="flex flex-col justify-between">
+                <p className="text-label text-muted">Umbral del modelo</p>
+                <p className="mt-2 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
                   {kpis.threshold !== null ? formatPercent1(kpis.threshold) : "—"}
                 </p>
-                <p className="mt-1 text-xs text-muted">
+                <p className="mt-1.5 text-xs text-muted">
                   {kpis.threshold !== null
                     ? `Valor de corte: ${kpis.threshold.toFixed(2)}`
                     : "Umbral no disponible"}
                 </p>
-              </article>
+              </Card>
 
-              <article className="rounded-card border border-line bg-surface p-5">
-                <p className="text-xs font-medium text-muted">
-                  Versión del modelo
-                </p>
-                <p className="mt-2 text-3xl font-semibold tabular-nums text-brand">
+              <Card as="article" padding="md" className="flex flex-col justify-between">
+                <p className="text-label text-muted">Versión del modelo</p>
+                <p className="mt-2 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
                   {formatModelVersion(kpis.modelVersion)}
                 </p>
-                <p className="mt-1 text-xs text-muted">
+                <p className="mt-1.5 text-xs text-muted">
                   {modelInfo?.variant ? modelInfo.variant : "Modelo predictivo activo"}
                 </p>
-              </article>
+              </Card>
             </div>
 
             {/* Gráficos Recharts */}
             <div className="grid gap-6 lg:grid-cols-2">
               {/* Gráfico 1: Distribución de probabilidades en tramos de 5 puntos porcentuales */}
-              <section
+              <Card
+                as="section"
+                padding="md"
                 aria-labelledby="histogram-heading"
-                className="rounded-card border border-line bg-surface p-5 shadow-sm sm:p-6"
+                className="flex h-full flex-col"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h3 id="histogram-heading" className="text-lg font-semibold text-ink">
+                  <div className="min-w-0">
+                    <h3 id="histogram-heading" className="text-section-title text-ink">
                       Distribución de probabilidades
                     </h3>
-                    <p className="text-xs text-muted">
+                    <p className="mt-0.5 text-xs text-muted">
                       Cantidad de colaboradores por tramo de 5 puntos porcentuales.
                     </p>
                   </div>
 
                   {/* Leyenda accesible (color + texto) */}
-                  <div className="flex flex-wrap items-center gap-3 text-xs">
-                    <span className="inline-flex items-center gap-1.5 font-medium text-risk-high">
+                  <div className="flex flex-wrap items-center gap-4 text-xs text-muted">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-ink">
                       <span
                         aria-hidden="true"
-                        className="inline-block h-2.5 w-2.5 rounded-sm bg-risk-high"
+                        className="inline-block h-2.5 w-2.5 rounded-[2px] bg-risk-high"
                       />
                       Riesgo elevado
                     </span>
-                    <span className="inline-flex items-center gap-1.5 font-medium text-risk-low">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-ink">
                       <span
                         aria-hidden="true"
-                        className="inline-block h-2.5 w-2.5 rounded-sm bg-risk-low"
+                        className="inline-block h-2.5 w-2.5 rounded-[2px] bg-risk-low"
                       />
                       Riesgo bajo
                     </span>
@@ -580,7 +564,7 @@ export function HomePage() {
                 </div>
 
                 <div
-                  className="mt-4 h-72 w-full"
+                  className="mt-5 h-72 w-full flex-1"
                   role="img"
                   aria-label={histogramAriaLabel}
                 >
@@ -590,8 +574,9 @@ export function HomePage() {
                       margin={{ top: 24, right: 16, left: 0, bottom: 28 }}
                     >
                       <CartesianGrid
-                        strokeDasharray="3 3"
+                        strokeDasharray="2 3"
                         stroke="#e4e2dc"
+                        strokeOpacity={0.75}
                         vertical={false}
                       />
                       <XAxis
@@ -599,19 +584,27 @@ export function HomePage() {
                         angle={-40}
                         textAnchor="end"
                         interval={1}
-                        height={56}
-                        tick={{ fill: "#475467", fontSize: 11 }}
+                        height={62}
+                        axisLine={CHART_AXIS_LINE}
+                        tickLine={false}
+                        tick={CHART_AXIS_TICK}
                       />
                       <YAxis
                         allowDecimals={false}
-                        tick={{ fill: "#475467", fontSize: 12 }}
+                        axisLine={false}
+                        tickLine={false}
+                        tick={CHART_AXIS_TICK}
                       />
-                      <Tooltip content={<HistogramTooltip threshold={kpis.threshold} />} />
+                      <Tooltip
+                        cursor={{ fill: "#f0f4fa", opacity: 0.7 }}
+                        content={<HistogramTooltip threshold={kpis.threshold} />}
+                      />
                       <Bar
                         dataKey="lowRiskCount"
                         stackId="prob"
                         name="Riesgo bajo"
                         fill="#067647"
+                        radius={[2, 2, 0, 0]}
                       />
                       <Bar
                         dataKey="atRiskCount"
@@ -623,15 +616,16 @@ export function HomePage() {
                       {thresholdBinLabel !== null && kpis.threshold !== null && (
                         <ReferenceLine
                           x={thresholdBinLabel}
-                          stroke="#101828"
+                          stroke="#475467"
                           strokeDasharray="4 4"
-                          strokeWidth={2}
+                          strokeWidth={1.5}
                           label={{
                             value: `Umbral ${formatPercent1(kpis.threshold)}`,
                             position: "top",
                             fill: "#101828",
-                            fontSize: 11,
-                            fontWeight: 600,
+                            fontSize: 12,
+                            fontWeight: 500,
+                            fontFamily: CHART_FONT_FAMILY,
                           }}
                         />
                       )}
@@ -639,31 +633,33 @@ export function HomePage() {
                   </ResponsiveContainer>
                 </div>
 
-                <p className="mt-3 text-xs text-muted">
+                <p className="mt-4 border-t border-line pt-3 text-xs text-muted">
                   {kpis.threshold !== null
                     ? `La línea punteada señala el tramo del umbral (${formatPercent1(kpis.threshold)}). Se clasifican como Riesgo elevado quienes igualan o superan dicho corte.`
                     : "Distribución de probabilidades estimadas en tramos de 5 puntos porcentuales."}
                 </p>
-              </section>
+              </Card>
 
               {/* Gráfico 2: Empleados en riesgo por departamento */}
-              <section
+              <Card
+                as="section"
+                padding="md"
                 aria-labelledby="department-chart-heading"
-                className="rounded-card border border-line bg-surface p-5 shadow-sm sm:p-6"
+                className="flex h-full flex-col"
               >
                 <div>
-                  <h3 id="department-chart-heading" className="text-lg font-semibold text-ink">
+                  <h3 id="department-chart-heading" className="text-section-title text-ink">
                     Riesgo elevado por departamento
                   </h3>
-                  <p className="text-xs text-muted">
+                  <p className="mt-0.5 text-xs text-muted">
                     Cantidad de colaboradores con riesgo elevado y proporción sobre el total de
                     cada departamento.
                   </p>
                 </div>
 
                 <div
-                  className="mt-4 w-full"
-                  style={{ height: departmentChartHeight }}
+                  className="mt-5 w-full flex-1"
+                  style={{ minHeight: departmentChartHeight }}
                   role="img"
                   aria-label={departmentAriaLabel}
                 >
@@ -674,28 +670,36 @@ export function HomePage() {
                       margin={{ top: 8, right: 24, left: 8, bottom: 8 }}
                     >
                       <CartesianGrid
-                        strokeDasharray="3 3"
+                        strokeDasharray="2 3"
                         stroke="#e4e2dc"
+                        strokeOpacity={0.75}
                         horizontal={false}
                       />
                       <XAxis
                         type="number"
                         allowDecimals={false}
-                        tick={{ fill: "#475467", fontSize: 12 }}
+                        axisLine={CHART_AXIS_LINE}
+                        tickLine={false}
+                        tick={CHART_AXIS_TICK}
                       />
                       <YAxis
                         type="category"
                         dataKey="department"
                         width={150}
-                        tick={{ fill: "#101828", fontSize: 12 }}
+                        axisLine={false}
+                        tickLine={false}
+                        tick={CHART_AXIS_TICK}
                       />
-                      <Tooltip content={<DepartmentTooltip />} />
+                      <Tooltip
+                        cursor={{ fill: "#f0f4fa", opacity: 0.7 }}
+                        content={<DepartmentTooltip />}
+                      />
                       <Bar
                         dataKey="atRiskCount"
                         name="Riesgo elevado"
                         fill="#b42318"
-                        radius={[0, 4, 4, 0]}
-                        barSize={22}
+                        radius={[0, 3, 3, 0]}
+                        barSize={20}
                       />
                     </BarChart>
                   </ResponsiveContainer>
@@ -704,14 +708,14 @@ export function HomePage() {
                 {/* Resumen textual accesible con cantidad y porcentaje por departamento */}
                 <ul
                   aria-label="Resumen por departamento"
-                  className="mt-4 divide-y divide-line rounded-lg border border-line bg-canvas/50"
+                  className="mt-4 divide-y divide-line rounded-control border border-line bg-canvas/50"
                 >
                   {departmentStats.map((stat) => (
                     <li
                       key={stat.department}
                       className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs"
                     >
-                      <span className="font-semibold text-ink">{stat.department}</span>
+                      <span className="font-medium text-ink">{stat.department}</span>
                       <span className="tabular-nums text-muted">
                         <span className="font-semibold text-risk-high">
                           {stat.atRiskCount}
@@ -725,20 +729,17 @@ export function HomePage() {
                     </li>
                   ))}
                 </ul>
-              </section>
+              </Card>
             </div>
 
             {/* Tabla "Mayor riesgo" (top 10) */}
-            <section
-              aria-labelledby="top-risk-heading"
-              className="rounded-card border border-line bg-surface p-5 shadow-sm sm:p-6"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+            <Card as="section" padding="none" aria-labelledby="top-risk-heading">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
                 <div>
-                  <h3 id="top-risk-heading" className="text-lg font-semibold text-ink">
+                  <h3 id="top-risk-heading" className="text-section-title text-ink">
                     Mayor riesgo
                   </h3>
-                  <p className="text-xs text-muted">
+                  <p className="mt-0.5 text-xs text-muted">
                     Los {topRiskEmployees.length} colaboradores con mayor probabilidad estimada
                     de renuncia en esta carga.
                   </p>
@@ -746,38 +747,41 @@ export function HomePage() {
 
                 <Link
                   to={`/datasets/${selectedDatasetId}/employees`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-brand bg-surface px-3.5 py-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft"
+                  className={buttonClasses({ variant: "secondary", size: "sm" })}
                 >
                   Ver todos
                   <span aria-hidden="true">→</span>
                 </Link>
               </div>
 
-              <div className="mt-4 overflow-x-auto">
+              <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-line text-xs uppercase tracking-[0.04em] text-muted">
-                      <th scope="col" className="px-3 py-2.5 font-semibold">
+                  <thead className="sticky top-0 z-10 bg-canvas">
+                    <tr className="border-b border-line text-[11px] font-medium uppercase tracking-[0.06em] text-muted">
+                      <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
                         Colaborador
                       </th>
-                      <th scope="col" className="px-3 py-2.5 font-semibold">
+                      <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
                         Departamento
                       </th>
-                      <th scope="col" className="px-3 py-2.5 font-semibold">
+                      <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
                         Puesto
                       </th>
-                      <th scope="col" className="px-3 py-2.5 font-semibold">
+                      <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
                         Probabilidad
                       </th>
-                      <th scope="col" className="px-3 py-2.5 font-semibold">
+                      <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
                         Riesgo
                       </th>
-                      <th scope="col" className="px-3 py-2.5 text-right font-semibold">
+                      <th
+                        scope="col"
+                        className="whitespace-nowrap px-4 py-3 text-right font-medium sm:px-5"
+                      >
                         Acción
                       </th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-line">
                     {topRiskEmployees.map((employee) => {
                       const probValue = employee.probability ?? 0;
                       const clampedPct = Math.max(0, Math.min(100, probValue * 100));
@@ -790,21 +794,18 @@ export function HomePage() {
                       return (
                         <tr
                           key={employee.employee_id}
-                          className="border-b border-line transition-colors last:border-b-0 hover:bg-brand-soft/40"
+                          className="transition-colors hover:bg-canvas/70"
                         >
-                          <td className="whitespace-nowrap px-3 py-3 font-semibold tabular-nums text-ink">
+                          <td className="whitespace-nowrap px-4 py-3.5 font-semibold tabular-nums text-ink sm:px-5">
                             EMP-{employee.employee_id}
                           </td>
-                          <td className="px-3 py-3 text-ink">{employee.department}</td>
-                          <td className="px-3 py-3 text-ink">{employee.job_role}</td>
-                          <td className="whitespace-nowrap px-3 py-3">
-                            <div className="flex items-center gap-2.5">
-                              <span className="w-14 font-semibold tabular-nums text-ink">
-                                {formatPercent1(probValue)}
-                              </span>
+                          <td className="px-4 py-3.5 text-ink sm:px-5">{employee.department}</td>
+                          <td className="px-4 py-3.5 text-ink sm:px-5">{employee.job_role}</td>
+                          <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
+                            <div className="flex items-center gap-3">
                               <div
                                 aria-hidden="true"
-                                className="relative h-2 w-24 rounded-full bg-line"
+                                className="relative h-1.5 w-24 shrink-0 rounded-full bg-line"
                               >
                                 <div
                                   className={[
@@ -815,28 +816,31 @@ export function HomePage() {
                                 />
                                 {thresholdPct !== null && (
                                   <span
-                                    className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-ink/70"
+                                    className="absolute -bottom-0.5 -top-0.5 w-0.5 bg-ink/70"
                                     style={{ left: `${thresholdPct}%` }}
                                   />
                                 )}
                               </div>
+                              <span className="w-14 text-right font-medium tabular-nums text-ink">
+                                {formatPercent1(probValue)}
+                              </span>
                             </div>
                           </td>
-                          <td className="whitespace-nowrap px-3 py-3">
+                          <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
                             {isHighRisk ? (
-                              <span className="inline-block rounded-full bg-risk-high-soft px-2.5 py-0.5 text-xs font-semibold text-risk-high">
-                                Riesgo elevado
-                              </span>
+                              <Badge variant="alto">Riesgo elevado</Badge>
                             ) : (
-                              <span className="inline-block rounded-full bg-risk-low-soft px-2.5 py-0.5 text-xs font-semibold text-risk-low">
-                                Riesgo bajo
-                              </span>
+                              <Badge variant="bajo">Riesgo bajo</Badge>
                             )}
                           </td>
-                          <td className="whitespace-nowrap px-3 py-3 text-right">
+                          <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">
                             <Link
                               to={`/datasets/${selectedDatasetId}/employees/${employee.employee_id}`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-brand bg-surface px-3 py-1.5 text-xs font-semibold text-brand transition-colors hover:bg-brand-soft"
+                              className={buttonClasses({
+                                variant: "ghost",
+                                size: "sm",
+                                className: "text-brand hover:bg-brand-soft/60 hover:text-brand-hover",
+                              })}
                             >
                               Ver detalle
                               <span aria-hidden="true">→</span>
@@ -848,7 +852,7 @@ export function HomePage() {
                   </tbody>
                 </table>
               </div>
-            </section>
+            </Card>
           </>
         )}
     </section>
