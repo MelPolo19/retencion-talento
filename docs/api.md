@@ -146,11 +146,28 @@ Reglas (las valida el código, no el LLM):
 `YearsWithCurrManager`, `NumCompaniesWorked`, `JobLevel`, `JobRole`, `Department`, `Education`, `EducationField`,
 `PerformanceRating`, `DailyRate`, `HourlyRate`, `MonthlyRate`.
 
-## 6. Utilidades
+## 6. Exportaciones CSV (HU24–HU25)
+
+Ambos endpoints requieren rol `rrhh` o `admin`. Devuelven archivos CSV en streaming codificados en UTF-8 con BOM (`utf-8-sig`) para compatibilidad con Excel, con cabecera `Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment` con nombre sin datos sensibles, protección contra CSV injection (anteponiendo `'` cuando una celda comienza por `=`, `+`, `-`, `@`, tabulación o retorno de carro) y sin incluir nunca `Age`, `Gender` ni `MaritalStatus`.
+
+| Método y ruta | Archivo descargado | Columnas y orden |
+|---|---|---|
+| `GET /datasets/{id}/export/risk.csv` | `riesgo_dataset_{id}.csv` | `employee_id`, `departamento`, `puesto`, `probabilidad_pct` (1 decimal), `nivel` (`Riesgo elevado` / `Riesgo bajo`), `top5_factores_shap` (texto unido por ` \| `). Ordenado por probabilidad descendente. |
+| `GET /datasets/{id}/export/plans.csv` | `planes_dataset_{id}.csv` | `employee_id`, `estado` (`pendiente`/`aplicado`/`descartado`), `fecha` (ISO-8601 UTC), `plan` (texto), `comentario`. Solo incluye empleados con al menos una recomendación. |
+
+| Código | Motivo |
+|---|---|
+| `200` | Archivo CSV generado correctamente en streaming. |
+| `401` | Sin token, token inválido/expirado o usuario inactivo. |
+| `403` | El usuario autenticado no tiene rol `rrhh` ni `admin`. |
+| `404` | `Dataset no encontrado.` |
+| `409` | El dataset aún no tiene predicciones (`risk.csv`) o aún no tiene planes de retención (`plans.csv`). |
+
+## 7. Utilidades
 
 `GET /health` → `{"status": "ok"}` (sin auth; expuesto en la raíz `/health`, sin prefijo `/api/v1`). `GET /model/info` (rrhh) → `{version, threshold, variant, trained_at}`.
 
-## 7. Variables de entorno
+## 8. Variables de entorno
 
 `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRE_MINUTES`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `FRONTEND_ORIGIN`,
 `MODEL_BUNDLE_PATH`. Todas en `.env`; `.env.example` con valores falsos.

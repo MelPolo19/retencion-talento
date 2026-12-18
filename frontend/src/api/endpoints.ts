@@ -1,4 +1,4 @@
-import { apiRequest } from "./client";
+import { apiDownloadBlob, apiRequest, type BlobDownloadResult } from "./client";
 import type {
   ChangePasswordRequest,
   DatasetListItem,
@@ -164,6 +164,25 @@ export const api = {
     return apiRequest<RecommendationResponse>(`/recommendations/${recommendationId}`, {
       method: "PATCH",
       body: payload,
+      signal: options?.signal,
+    });
+  },
+
+  // Exportaciones CSV (HU24–HU25)
+  exportRiskCsv(
+    datasetId: number,
+    options?: { signal?: AbortSignal },
+  ): Promise<BlobDownloadResult> {
+    return apiDownloadBlob(`/datasets/${datasetId}/export/risk.csv`, {
+      signal: options?.signal,
+    });
+  },
+
+  exportPlansCsv(
+    datasetId: number,
+    options?: { signal?: AbortSignal },
+  ): Promise<BlobDownloadResult> {
+    return apiDownloadBlob(`/datasets/${datasetId}/export/plans.csv`, {
       signal: options?.signal,
     });
   },

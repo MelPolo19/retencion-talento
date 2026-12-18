@@ -281,4 +281,162 @@ describe("EmployeesPage", () => {
     unmount();
     expect(capturedSignal?.aborted).toBe(true);
   });
+
+  it("exporta reporte de riesgo y planes en CSV creando y revocando el objeto Blob URL", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listDatasetEmployees").mockResolvedValueOnce(makeEmployees(2));
+
+    const riskBlob = new Blob(["\uFEFFemployee_id,departamento\r\n1001,Sales\r\n"], {
+      type: "text/csv;charset=utf-8",
+    });
+    const plansBlob = new Blob(["\uFEFFemployee_id,estado\r\n1001,pendiente\r\n"], {
+      type: "text/csv;charset=utf-8",
+    });
+
+    const riskSpy = vi.spyOn(api, "exportRiskCsv").mockResolvedValueOnce({
+      blob: riskBlob,
+      filename: "riesgo_dataset_7.csv",
+    });
+    const plansSpy = vi.spyOn(api, "exportPlansCsv").mockResolvedValueOnce({
+      blob: plansBlob,
+      filename: null,
+    });
+
+    const createObjectUrlMock = vi
+      .fn<(obj: Blob | MediaSource) => string>()
+      .mockReturnValueOnce("blob:risk-7")
+      .mockReturnValueOnce("blob:plans-7");
+    const revokeObjectUrlMock = vi.fn<(url: string) => void>();
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: createObjectUrlMock,
+      revokeObjectURL: revokeObjectUrlMock,
+    });
+
+    const clickedLinks: Array<{ href: string; download: string }> = [];
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        clickedLinks.push({ href: this.href, download: this.download });
+      });
+
+    try {
+      renderEmployeesPage("/datasets/7/employees");
+      await screen.findByText("EMP-1001");
+
+      await user.click(
+        screen.getByRole("button", { name: "Exportar reporte de riesgo (CSV)" }),
+      );
+
+      await waitFor(() => expect(riskSpy).toHaveBeenCalledTimes(1));
+      expect(riskSpy).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+      expect(createObjectUrlMock).toHaveBeenCalledWith(riskBlob);
+      expect(revokeObjectUrlMock).toHaveBeenCalledWith("blob:risk-7");
+      expect(clickedLinks[0]).toEqual({
+        href: "blob:risk-7",
+        download: "riesgo_dataset_7.csv",
+      });
+
+      await user.click(screen.getByRole("button", { name: "Exportar planes (CSV)" }));
+
+      await waitFor(() => expect(plansSpy).toHaveBeenCalledTimes(1));
+      expect(plansSpy).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+      expect(createObjectUrlMock).toHaveBeenCalledWith(plansBlob);
+      expect(revokeObjectUrlMock).toHaveBeenCalledWith("blob:plans-7");
+      expect(clickedLinks[1]).toEqual({
+        href: "blob:plans-7",
+        download: "planes_dataset_7.csv",
+      });
+      expect(clickSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("muestra estado de carga (botón deshabilitado y texto Descargando…) mientras exporta", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listDatasetEmployees").mockResolvedValueOnce(makeEmployees(1));
+
+    let resolveExport!: (value: { blob: Blob; filename: string | null }) => void;
+    const pendingPromise = new Promise<{ blob: Blob; filename: string | null }>((resolve) => {
+      resolveExport = resolve;
+    });
+    vi.spyOn(api, "exportRiskCsv").mockReturnValueOnce(pendingPromise);
+
+    const createObjectUrlMock = vi.fn().mockReturnValue("blob:pending-risk");
+    const revokeObjectUrlMock = vi.fn();
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: createObjectUrlMock,
+      revokeObjectURL: revokeObjectUrlMock,
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    try {
+      renderEmployeesPage("/datasets/7/employees");
+      await screen.findByText("EMP-1001");
+
+      const exportBtn = screen.getByRole("button", {
+        name: "Exportar reporte de riesgo (CSV)",
+      });
+      await user.click(exportBtn);
+
+      const downloadingBtn = await screen.findByRole("button", { name: "Descargando…" });
+      expect(downloadingBtn).toBeDisabled();
+
+      resolveExport({
+        blob: new Blob(["ok"], { type: "text/csv" }),
+        filename: "riesgo_dataset_7.csv",
+      });
+
+      await waitFor(() => {
+        const restored = screen.getByRole("button", {
+          name: "Exportar reporte de riesgo (CSV)",
+        });
+        expect(restored).toBeEnabled();
+      });
+      expect(revokeObjectUrlMock).toHaveBeenCalledWith("blob:pending-risk");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("muestra mensaje en español ante errores 409, 404 y 401 al exportar", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listDatasetEmployees").mockResolvedValueOnce(makeEmployees(1));
+
+    vi.spyOn(api, "exportPlansCsv")
+      .mockRejectedValueOnce(new ApiError(409, "Sin planes"))
+      .mockRejectedValueOnce(new ApiError(404, "Dataset no encontrado."))
+      .mockRejectedValueOnce(new ApiError(401, "No autenticado"));
+
+    renderEmployeesPage("/datasets/7/employees");
+    await screen.findByText("EMP-1001");
+
+    const plansBtn = screen.getByRole("button", { name: "Exportar planes (CSV)" });
+
+    // 409 -> "Aún no hay datos para exportar"
+    await user.click(plansBtn);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Aún no hay datos para exportar",
+    );
+
+    // 404 -> mensaje claro en español
+    await user.click(plansBtn);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No se encontró la carga solicitada para exportar.",
+    );
+
+    // 401 -> mensaje de sesión expirada en español
+    await user.click(plansBtn);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Tu sesión expiró o no es válida. Inicia sesión nuevamente.",
+    );
+  });
 });

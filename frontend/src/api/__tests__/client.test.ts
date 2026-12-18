@@ -256,4 +256,60 @@ describe("API client", () => {
       new_password: "NuevaPassword123",
     });
   });
+
+  it("descarga CSV autenticado con Bearer y extrae el nombre de archivo de Content-Disposition", async () => {
+    setStoredToken("token-export-csv");
+    const controller = new AbortController();
+
+    fetchMock.mockResolvedValueOnce(
+      new Response("\uFEFFemployee_id,departamento\r\n101,Ventas\r\n", {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="riesgo_dataset_7.csv"',
+        },
+      }),
+    );
+
+    const result = await api.exportRiskCsv(7, { signal: controller.signal });
+
+    expect(result.filename).toBe("riesgo_dataset_7.csv");
+    expect(result.blob).toBeInstanceOf(Blob);
+    expect(result.blob.size).toBeGreaterThan(0);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toMatch(/\/datasets\/7\/export\/risk\.csv$/);
+    expect(init?.method).toBe("GET");
+    expect(init?.signal).toBe(controller.signal);
+    const headers = new Headers(init?.headers);
+    expect(headers.get("Authorization")).toBe("Bearer token-export-csv");
+  });
+
+  it("maneja 401 y 409 al descargar exportaciones CSV reutilizando el manejador global de sesión", async () => {
+    setStoredToken("token-export-expirado");
+    const onUnauthorized = vi.fn();
+    setUnauthorizedHandler(onUnauthorized);
+
+    fetchMock.mockResolvedValueOnce(
+      createJsonResponse({ detail: "No autenticado" }, 401),
+    );
+
+    await expect(api.exportRiskCsv(7)).rejects.toMatchObject({
+      name: "ApiError",
+      status: 401,
+    });
+    expect(getStoredToken()).toBeNull();
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+
+    setStoredToken("token-export-valido");
+    fetchMock.mockResolvedValueOnce(
+      createJsonResponse({ detail: "El dataset aún no tiene planes de retención." }, 409),
+    );
+
+    await expect(api.exportPlansCsv(7)).rejects.toMatchObject({
+      name: "ApiError",
+      status: 409,
+    });
+  });
 });

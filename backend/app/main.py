@@ -20,7 +20,7 @@ from starlette.types import Scope
 
 from backend.app.core.config import settings
 from backend.app.db import Base, engine
-from backend.app.routers import auth, datasets, predictions, recommendations, users
+from backend.app.routers import auth, datasets, exports, predictions, recommendations, users
 
 # Carpeta compilada del frontend por defecto (raíz del repositorio / frontend / dist)
 DEFAULT_FRONTEND_DIST_PATH = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -139,6 +139,7 @@ def create_app(frontend_dist_path: str | Path | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["Content-Disposition"],
     )
 
     @application.exception_handler(RequestValidationError)
@@ -163,6 +164,7 @@ def create_app(frontend_dist_path: str | Path | None = None) -> FastAPI:
     application.include_router(auth.router, prefix="/api/v1")
     application.include_router(users.router, prefix="/api/v1")
     application.include_router(datasets.router, prefix="/api/v1")
+    application.include_router(exports.router, prefix="/api/v1")
     application.include_router(predictions.router, prefix="/api/v1")
     application.include_router(recommendations.router, prefix="/api/v1")
 
