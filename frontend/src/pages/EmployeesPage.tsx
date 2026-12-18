@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   api,
@@ -9,6 +9,7 @@ import {
   type EmployeeSortOption,
   type PredictionResponse,
 } from "../api";
+import { EMPLOYEE_SEARCH_MAX_LENGTH, filterEmployees } from "../utils/employeeSearch";
 import { formatPercent1 } from "../utils/format";
 
 type RiskFilterSelection = "todos" | EmployeeRiskFilter;
@@ -71,6 +72,7 @@ export function EmployeesPage() {
 
   const [riskFilter, setRiskFilter] = useState<RiskFilterSelection>("todos");
   const [sortOrder, setSortOrder] = useState<EmployeeSortOption>("-probability");
+  const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
 
   const [employees, setEmployees] = useState<EmployeeListItem[]>([]);
@@ -149,6 +151,11 @@ export function EmployeesPage() {
   }, [datasetId, riskFilter, sortOrder, fetchEmployees]);
 
   useEffect(() => {
+    setSearchQuery("");
+    setCurrentPage(1);
+  }, [datasetId]);
+
+  useEffect(() => {
     return () => {
       predictAbortRef.current?.abort();
       exportRiskAbortRef.current?.abort();
@@ -163,6 +170,16 @@ export function EmployeesPage() {
 
   function handleSortChange(nextSort: EmployeeSortOption) {
     setSortOrder(nextSort);
+    setCurrentPage(1);
+  }
+
+  function handleSearchChange(nextValue: string) {
+    setSearchQuery(nextValue.slice(0, EMPLOYEE_SEARCH_MAX_LENGTH));
+    setCurrentPage(1);
+  }
+
+  function handleClearSearch() {
+    setSearchQuery("");
     setCurrentPage(1);
   }
 
@@ -253,16 +270,21 @@ export function EmployeesPage() {
   }
 
   const hasPendingRisk = employees.some((item) => item.probability === null);
-  const totalItems = employees.length;
+  const trimmedSearch = searchQuery.trim();
+  const filteredEmployees = useMemo(
+    () => filterEmployees(employees, searchQuery),
+    [employees, searchQuery],
+  );
+  const totalItems = filteredEmployees.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
   const startIndex = (safePage - 1) * PAGE_SIZE;
-  const visibleEmployees = employees.slice(startIndex, startIndex + PAGE_SIZE);
+  const visibleEmployees = filteredEmployees.slice(startIndex, startIndex + PAGE_SIZE);
   const firstShown = totalItems === 0 ? 0 : startIndex + 1;
   const lastShown = Math.min(startIndex + PAGE_SIZE, totalItems);
 
-  const highRiskCount = employees.filter((item) => item.at_risk === true).length;
-  const lowRiskCount = employees.filter((item) => item.at_risk === false).length;
+  const highRiskCount = filteredEmployees.filter((item) => item.at_risk === true).length;
+  const lowRiskCount = filteredEmployees.filter((item) => item.at_risk === false).length;
 
   return (
     <div className="space-y-6">
@@ -426,66 +448,89 @@ export function EmployeesPage() {
         aria-labelledby="employees-table-heading"
         className="rounded-card border border-line bg-surface p-5 shadow-sm sm:p-6"
       >
-        <div className="flex flex-col gap-4 border-b border-line pb-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h3 id="employees-table-heading" className="text-lg font-semibold text-ink">
-              Listado de colaboradores
-            </h3>
-            <p className="text-xs text-muted">
-              Filtros y ordenamiento aplicados directamente desde el servidor.
-            </p>
+        <div className="flex flex-col gap-4 border-b border-line pb-4">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <h3 id="employees-table-heading" className="text-lg font-semibold text-ink">
+                Listado de colaboradores
+              </h3>
+              <p className="text-xs text-muted">
+                Filtros de riesgo y orden aplicados desde el servidor; búsqueda instantánea en la
+                lista cargada.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Filtro de riesgo */}
+              <div
+                role="group"
+                aria-label="Filtrar por nivel de riesgo"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {FILTER_OPTIONS.map((option) => {
+                  const active = riskFilter === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={active}
+                      disabled={loading || datasetId === null}
+                      onClick={() => handleFilterChange(option.value)}
+                      className={[
+                        "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                        active
+                          ? "border-brand bg-brand text-brand-ink"
+                          : "border-line bg-surface text-ink hover:bg-canvas",
+                      ].join(" ")}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Ordenamiento */}
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="employees-sort-select"
+                  className="text-xs font-semibold uppercase tracking-wide text-muted"
+                >
+                  Ordenar
+                </label>
+                <select
+                  id="employees-sort-select"
+                  value={sortOrder}
+                  disabled={loading || datasetId === null}
+                  onChange={(event) =>
+                    handleSortChange(event.target.value as EmployeeSortOption)
+                  }
+                  className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <option value="-probability">Mayor probabilidad primero</option>
+                  <option value="probability">Menor probabilidad primero</option>
+                </select>
+              </div>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Filtro de riesgo */}
-            <div
-              role="group"
-              aria-label="Filtrar por nivel de riesgo"
-              className="flex flex-wrap items-center gap-1.5"
+          {/* Búsqueda en cliente */}
+          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+            <label
+              htmlFor="employees-search-input"
+              className="text-xs font-semibold uppercase tracking-wide text-muted"
             >
-              {FILTER_OPTIONS.map((option) => {
-                const active = riskFilter === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    aria-pressed={active}
-                    disabled={loading || datasetId === null}
-                    onClick={() => handleFilterChange(option.value)}
-                    className={[
-                      "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60",
-                      active
-                        ? "border-brand bg-brand text-brand-ink"
-                        : "border-line bg-surface text-ink hover:bg-canvas",
-                    ].join(" ")}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Ordenamiento */}
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="employees-sort-select"
-                className="text-xs font-semibold uppercase tracking-wide text-muted"
-              >
-                Ordenar
-              </label>
-              <select
-                id="employees-sort-select"
-                value={sortOrder}
-                disabled={loading || datasetId === null}
-                onChange={(event) =>
-                  handleSortChange(event.target.value as EmployeeSortOption)
-                }
-                className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <option value="-probability">Mayor probabilidad primero</option>
-                <option value="probability">Menor probabilidad primero</option>
-              </select>
-            </div>
+              Buscar
+            </label>
+            <input
+              id="employees-search-input"
+              type="text"
+              value={searchQuery}
+              maxLength={EMPLOYEE_SEARCH_MAX_LENGTH}
+              disabled={loading || datasetId === null}
+              placeholder="Número, departamento o puesto"
+              onChange={(event) => handleSearchChange(event.target.value)}
+              className="w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink placeholder:text-muted transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60 sm:max-w-sm"
+            />
           </div>
         </div>
 
@@ -544,8 +589,28 @@ export function EmployeesPage() {
           </div>
         )}
 
+        {/* Estado sin coincidencias de búsqueda */}
+        {!loading && !error && employees.length > 0 && filteredEmployees.length === 0 && (
+          <div className="mt-6 rounded-lg border border-dashed border-line bg-canvas px-4 py-8 text-center">
+            <p className="text-sm font-semibold text-ink">
+              No se encontraron empleados que coincidan con la búsqueda
+            </p>
+            <p className="mt-1 text-sm text-muted">
+              No hay resultados para «{trimmedSearch}»
+              {riskFilter !== "todos" ? " con el filtro de riesgo seleccionado" : ""}.
+            </p>
+            <button
+              type="button"
+              onClick={handleClearSearch}
+              className="mt-4 rounded-lg border border-brand bg-surface px-3.5 py-2 text-sm font-semibold text-brand hover:bg-brand-soft"
+            >
+              Limpiar búsqueda
+            </button>
+          </div>
+        )}
+
         {/* Tabla de empleados */}
-        {!loading && !error && employees.length > 0 && (
+        {!loading && !error && filteredEmployees.length > 0 && (
           <>
             {predictionSummary && (
               <p className="mt-4 rounded-lg border border-line bg-canvas px-3.5 py-2 text-xs text-muted">

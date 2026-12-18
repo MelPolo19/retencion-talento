@@ -439,4 +439,266 @@ describe("EmployeesPage", () => {
       "Tu sesión expiró o no es válida. Inicia sesión nuevamente.",
     );
   });
+
+  it("filtra en el cliente por número (622 y EMP-622), departamento y puesto sin distinguir mayúsculas ni tildes y actualiza contadores", async () => {
+    const user = userEvent.setup();
+    const listSpy = vi.spyOn(api, "listDatasetEmployees").mockResolvedValueOnce([
+      {
+        employee_id: 622,
+        department: "Investigación y Desarrollo",
+        job_role: "Técnico de Laboratorio",
+        probability: 0.68,
+        at_risk: true,
+      },
+      {
+        employee_id: 1045,
+        department: "Ventas",
+        job_role: "Ejecutivo Comercial",
+        probability: 0.41,
+        at_risk: true,
+      },
+      {
+        employee_id: 2088,
+        department: "Recursos Humanos",
+        job_role: "Especialista de Selección",
+        probability: 0.08,
+        at_risk: false,
+      },
+    ]);
+
+    renderEmployeesPage("/datasets/7/employees");
+
+    await screen.findByText("EMP-622");
+
+    const searchInput = screen.getByLabelText("Buscar");
+    expect(searchInput).toHaveAttribute("placeholder", "Número, departamento o puesto");
+    expect(searchInput).toHaveAttribute("maxLength", "100");
+
+    const totalCard = screen.getByText("Colaboradores en esta vista").parentElement!;
+    const highCard = screen.getAllByText("Riesgo elevado")[0].parentElement!;
+    const lowCard = screen.getAllByText("Riesgo bajo")[0].parentElement!;
+
+    expect(totalCard).toHaveTextContent("3");
+    expect(highCard).toHaveTextContent("2");
+    expect(lowCard).toHaveTextContent("1");
+
+    // Búsqueda por número con espacios alrededor ("  622  ")
+    await user.type(searchInput, "  622  ");
+    expect(screen.getByText("EMP-622")).toBeInTheDocument();
+    expect(screen.queryByText("EMP-1045")).not.toBeInTheDocument();
+    expect(screen.queryByText("EMP-2088")).not.toBeInTheDocument();
+    expect(totalCard).toHaveTextContent("1");
+    expect(highCard).toHaveTextContent("1");
+    expect(lowCard).toHaveTextContent("0");
+
+    // Búsqueda con prefijo EMP-622
+    await user.clear(searchInput);
+    await user.type(searchInput, "EMP-622");
+    expect(screen.getByText("EMP-622")).toBeInTheDocument();
+    expect(screen.queryByText("EMP-1045")).not.toBeInTheDocument();
+
+    // Búsqueda por departamento sin tildes ni mayúsculas
+    await user.clear(searchInput);
+    await user.type(searchInput, "investigacion");
+    expect(screen.getByText("EMP-622")).toBeInTheDocument();
+    expect(screen.queryByText("EMP-1045")).not.toBeInTheDocument();
+    expect(screen.queryByText("EMP-2088")).not.toBeInTheDocument();
+
+    // Búsqueda por puesto sin tildes ni mayúsculas
+    await user.clear(searchInput);
+    await user.type(searchInput, "SELECCION");
+    expect(screen.getByText("EMP-2088")).toBeInTheDocument();
+    expect(screen.queryByText("EMP-622")).not.toBeInTheDocument();
+    expect(totalCard).toHaveTextContent("1");
+    expect(highCard).toHaveTextContent("0");
+    expect(lowCard).toHaveTextContent("1");
+
+    // La búsqueda es 100% en cliente, no vuelve a llamar a la API
+    expect(listSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("combina la búsqueda de texto con el filtro de riesgo y respeta el orden del servidor", async () => {
+    const user = userEvent.setup();
+    const listSpy = vi
+      .spyOn(api, "listDatasetEmployees")
+      .mockResolvedValueOnce([
+        {
+          employee_id: 301,
+          department: "Ventas",
+          job_role: "Ejecutivo Senior",
+          probability: 0.82,
+          at_risk: true,
+        },
+        {
+          employee_id: 302,
+          department: "Finanzas",
+          job_role: "Analista Contable",
+          probability: 0.71,
+          at_risk: true,
+        },
+        {
+          employee_id: 303,
+          department: "Ventas",
+          job_role: "Ejecutivo Junior",
+          probability: 0.48,
+          at_risk: true,
+        },
+        {
+          employee_id: 304,
+          department: "Ventas",
+          job_role: "Asistente Comercial",
+          probability: 0.11,
+          at_risk: false,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          employee_id: 301,
+          department: "Ventas",
+          job_role: "Ejecutivo Senior",
+          probability: 0.82,
+          at_risk: true,
+        },
+        {
+          employee_id: 302,
+          department: "Finanzas",
+          job_role: "Analista Contable",
+          probability: 0.71,
+          at_risk: true,
+        },
+        {
+          employee_id: 303,
+          department: "Ventas",
+          job_role: "Ejecutivo Junior",
+          probability: 0.48,
+          at_risk: true,
+        },
+      ]);
+
+    renderEmployeesPage("/datasets/7/employees");
+
+    await screen.findByText("EMP-301");
+
+    const searchInput = screen.getByLabelText("Buscar");
+    await user.type(searchInput, "ventas");
+
+    // 3 empleados de Ventas antes de filtrar por riesgo
+    expect(screen.getByText("EMP-301")).toBeInTheDocument();
+    expect(screen.getByText("EMP-303")).toBeInTheDocument();
+    expect(screen.getByText("EMP-304")).toBeInTheDocument();
+    expect(screen.queryByText("EMP-302")).not.toBeInTheDocument();
+
+    // Combinar con filtro de riesgo elevado (el servidor devuelve solo riesgo alto en orden)
+    await user.click(screen.getByRole("button", { name: "Riesgo elevado" }));
+    await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(2));
+
+    expect(listSpy).toHaveBeenNthCalledWith(
+      2,
+      7,
+      { risk: "alto", sort: "-probability" },
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+
+    const table = screen.getByRole("table");
+    const rows = within(table).getAllByRole("row");
+    // 1 fila de encabezado + 2 coincidencias (EMP-301 y EMP-303) respetando el orden del servidor
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toHaveTextContent("EMP-301");
+    expect(rows[2]).toHaveTextContent("EMP-303");
+    expect(screen.queryByText("EMP-302")).not.toBeInTheDocument();
+    expect(screen.queryByText("EMP-304")).not.toBeInTheDocument();
+
+    const totalCard = screen.getByText("Colaboradores en esta vista").parentElement!;
+    expect(totalCard).toHaveTextContent("2");
+  });
+
+  it("reinicia a la página 1 cuando cambia el texto de búsqueda", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listDatasetEmployees").mockResolvedValueOnce(makeEmployees(60));
+
+    renderEmployeesPage("/datasets/7/employees");
+
+    await screen.findByText("EMP-1001");
+
+    // Avanzar a la página 2
+    await user.click(screen.getByRole("button", { name: "Siguiente" }));
+    expect(screen.getByText("EMP-1026")).toBeInTheDocument();
+    expect(screen.queryByText("EMP-1001")).not.toBeInTheDocument();
+
+    // Buscar un texto que coincide con registros de varias páginas (30 en Sales)
+    const searchInput = screen.getByLabelText("Buscar");
+    await user.type(searchInput, "Sales");
+
+    // Debe haber regresado a la página 1 mostrando EMP-1001
+    expect(screen.getByText("EMP-1001")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
+    expect(screen.getByText(/Página/)).toHaveTextContent("Página 1 de 2");
+  });
+
+  it("muestra estado sin coincidencias distinto al de carga vacía y permite limpiar la búsqueda", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listDatasetEmployees")
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(makeEmployees(2));
+
+    const { unmount } = renderEmployeesPage("/datasets/7/employees");
+
+    expect(
+      await screen.findByText("Esta carga no contiene registros de colaboradores."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("No se encontraron empleados que coincidan con la búsqueda"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Limpiar búsqueda" })).not.toBeInTheDocument();
+
+    unmount();
+
+    renderEmployeesPage("/datasets/7/employees");
+    await screen.findByText("EMP-1001");
+
+    const searchInput = screen.getByLabelText("Buscar");
+    await user.type(searchInput, "puesto-inexistente");
+
+    expect(
+      screen.getByText("No se encontraron empleados que coincidan con la búsqueda"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Esta carga no contiene registros de colaboradores."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+
+    const totalCard = screen.getByText("Colaboradores en esta vista").parentElement!;
+    expect(totalCard).toHaveTextContent("0");
+
+    await user.click(screen.getByRole("button", { name: "Limpiar búsqueda" }));
+
+    expect(searchInput).toHaveValue("");
+    expect(screen.getByText("EMP-1001")).toBeInTheDocument();
+    expect(screen.getByText("EMP-1002")).toBeInTheDocument();
+    expect(totalCard).toHaveTextContent("2");
+  });
+
+  it("trata el texto de búsqueda con <script> como texto plano y limita a 100 caracteres", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listDatasetEmployees").mockResolvedValueOnce(makeEmployees(2));
+
+    const { container } = renderEmployeesPage("/datasets/7/employees");
+    await screen.findByText("EMP-1001");
+
+    const xssQuery = "<script>window.__searchXss=1</script>";
+    const searchInput = screen.getByLabelText("Buscar");
+    await user.type(searchInput, xssQuery);
+
+    expect(searchInput).toHaveValue(xssQuery);
+    expect(
+      screen.getByText("No se encontraron empleados que coincidan con la búsqueda"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/No hay resultados para/)).toHaveTextContent(xssQuery);
+    expect(container.querySelector("script")).toBeNull();
+
+    // Límite de 100 caracteres (maxLength)
+    await user.clear(searchInput);
+    await user.type(searchInput, "a".repeat(120));
+    expect((searchInput as HTMLInputElement).value).toHaveLength(100);
+  });
 });
