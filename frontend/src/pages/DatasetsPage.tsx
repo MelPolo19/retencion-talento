@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { Link } from "react-router-dom";
+import { FileSpreadsheet, RefreshCw, Upload } from "lucide-react";
 import {
   api,
   isApiError,
@@ -8,6 +17,15 @@ import {
   type DatasetUploadResponse,
   type PredictionResponse,
 } from "../api";
+import {
+  Alert,
+  Button,
+  buttonClasses,
+  Card,
+  EmptyState,
+  PageHeader,
+  Spinner,
+} from "../components/ui";
 import { MAX_CSV_SIZE_LABEL, validateCsvFile } from "../utils/csvValidation";
 import { formatDateTime, formatFileSize, formatPercent } from "../utils/format";
 
@@ -136,36 +154,45 @@ export function DatasetsPage() {
   }
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h2 className="text-2xl font-semibold text-ink">Carga de empleados (CSV)</h2>
-        <p className="mt-1 max-w-3xl text-sm text-muted">
-          Sube el archivo CSV con los registros de colaboradores. El sistema valida el esquema
-          antes de almacenar la carga y permite calcular el riesgo de renuncia por lote.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Carga de empleados (CSV)"
+        description="Sube el archivo CSV con los registros de colaboradores. El sistema valida el esquema antes de almacenar la carga y permite calcular el riesgo de renuncia por lote."
+      />
 
       {/* Sección superior: formulario de subida + reglas */}
       <div className="grid gap-6 lg:grid-cols-3">
-        <section
+        <Card
+          as="section"
+          padding="md"
           aria-labelledby="upload-section-heading"
-          className="rounded-card border border-line bg-surface p-6 shadow-sm lg:col-span-2"
+          className="lg:col-span-2"
         >
-          <h3 id="upload-section-heading" className="text-lg font-semibold text-ink">
+          <h3 id="upload-section-heading" className="text-section-title text-ink">
             Subir nuevo archivo
           </h3>
 
           <form onSubmit={handleUploadSubmit} noValidate className="mt-4 space-y-4">
-            <div className="rounded-card border-2 border-dashed border-brand/35 bg-canvas/70 p-6">
-              <label
-                htmlFor="csv-file-input"
-                className="block text-sm font-semibold text-ink"
-              >
-                Archivo CSV de colaboradores (máximo {MAX_CSV_SIZE_LABEL})
-              </label>
-              <p id="csv-file-help" className="mt-1 text-xs text-muted">
-                Solo se aceptan archivos con extensión .csv en codificación UTF-8.
-              </p>
+            <div className="rounded-card border border-dashed border-brand/35 bg-canvas/60 p-5 transition-colors hover:border-brand/55 sm:p-6">
+              <div className="flex items-start gap-3">
+                <div
+                  aria-hidden="true"
+                  className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-brand/15 bg-brand-soft text-brand"
+                >
+                  <Upload strokeWidth={1.5} className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <label
+                    htmlFor="csv-file-input"
+                    className="block text-sm font-medium text-ink"
+                  >
+                    Archivo CSV de colaboradores (máximo {MAX_CSV_SIZE_LABEL})
+                  </label>
+                  <p id="csv-file-help" className="mt-0.5 text-xs text-muted">
+                    Solo se aceptan archivos con extensión .csv en codificación UTF-8.
+                  </p>
+                </div>
+              </div>
 
               <input
                 ref={fileInputRef}
@@ -176,121 +203,106 @@ export function DatasetsPage() {
                 aria-describedby="csv-file-help"
                 disabled={uploading}
                 onChange={handleFileChange}
-                className="mt-3 block w-full cursor-pointer rounded-lg border border-line bg-surface text-sm text-ink file:mr-4 file:cursor-pointer file:border-0 file:bg-brand-soft file:px-4 file:py-2 file:text-sm file:font-semibold file:text-brand hover:file:bg-brand/15 disabled:cursor-not-allowed disabled:opacity-60"
+                className="mt-4 block w-full cursor-pointer rounded-control border border-line bg-surface text-sm text-ink file:mr-4 file:cursor-pointer file:border-0 file:border-r file:border-line file:bg-brand-soft file:px-4 file:py-2 file:text-xs file:font-medium file:text-brand hover:file:bg-brand/15 disabled:cursor-not-allowed disabled:opacity-60"
               />
 
               {selectedFile && !fileError && (
-                <p className="mt-3 text-xs font-medium text-ink">
+                <p className="mt-3 text-xs text-muted">
                   Archivo seleccionado:{" "}
-                  <span className="font-semibold text-brand">{selectedFile.name}</span> (
-                  {formatFileSize(selectedFile.size)})
+                  <span className="font-semibold text-ink">{selectedFile.name}</span>{" "}
+                  <span className="tabular-nums">({formatFileSize(selectedFile.size)})</span>
                 </p>
               )}
 
               {fileError && (
-                <p
-                  role="alert"
-                  className="mt-3 rounded-lg border border-risk-high/30 bg-risk-high-soft px-3 py-2 text-sm font-medium text-risk-high"
-                >
+                <Alert variant="error" className="mt-3">
                   {fileError}
-                </p>
+                </Alert>
               )}
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <button
+              <Button
                 type="submit"
+                variant="primary"
+                size="md"
+                loading={uploading}
                 disabled={uploading || !selectedFile || Boolean(fileError)}
-                className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {uploading ? (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      className="h-4 w-4 animate-spin rounded-full border-2 border-brand-ink border-t-transparent"
-                    />
-                    Subiendo y validando…
-                  </>
-                ) : (
-                  "Subir archivo CSV"
-                )}
-              </button>
+                {uploading ? "Subiendo y validando…" : "Subir archivo CSV"}
+              </Button>
             </div>
           </form>
 
           {/* Resultado exitoso de la carga */}
           {uploadSuccess && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="mt-5 rounded-card border border-risk-low/30 bg-risk-low-soft/60 p-4"
+            <Alert
+              variant="success"
+              title={`Archivo cargado correctamente: ${uploadSuccess.filename}`}
+              className="mt-5"
             >
-              <p className="text-sm font-semibold text-risk-low">
-                Archivo cargado correctamente: {uploadSuccess.filename}
-              </p>
-              <p className="mt-1 text-sm text-ink">
+              <p className="text-sm text-ink">
                 Filas cargadas:{" "}
-                <strong className="font-semibold">{uploadSuccess.rows}</strong> · Fecha:{" "}
-                <span>{formatDateTime(uploadSuccess.created_at)}</span>
+                <strong className="font-semibold tabular-nums">{uploadSuccess.rows}</strong> ·
+                Fecha: <span>{formatDateTime(uploadSuccess.created_at)}</span>
               </p>
 
               {uploadSuccess.warnings.length > 0 && (
-                <div className="mt-3 rounded-lg border border-risk-mid/30 bg-risk-mid-soft px-3.5 py-2.5">
-                  <p className="text-xs font-medium text-risk-mid">
-                    Advertencias
-                  </p>
-                  <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-ink">
+                <div className="mt-3 rounded-control border border-risk-mid/25 bg-risk-mid-soft px-3.5 py-2.5">
+                  <p className="text-xs font-semibold text-risk-mid">Advertencias</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-ink">
                     {uploadSuccess.warnings.map((warning, index) => (
                       <li key={`${index}-${warning}`}>{warning}</li>
                     ))}
                   </ul>
                 </div>
               )}
-            </div>
+            </Alert>
           )}
 
-          {/* Error de subida y tabla de errores 400 */}
+          {/* Error de subida y tabla compacta de errores 400 */}
           {uploadError && (
-            <div
-              role="alert"
-              className="mt-5 rounded-card border border-risk-high/30 bg-risk-high-soft/70 p-4"
+            <Alert
+              variant="error"
+              title={csvErrors.length > 0 ? uploadError : undefined}
+              className="mt-5"
             >
-              <p className="text-sm font-semibold text-risk-high">{uploadError}</p>
-
-              {csvErrors.length > 0 && (
-                <div className="mt-3">
+              {csvErrors.length === 0 ? (
+                uploadError
+              ) : (
+                <div className="mt-2">
                   <p className="text-xs text-muted">
                     Mostrando {csvErrors.length} error(es) de validación (máximo{" "}
                     {MAX_DISPLAYED_ERRORS}):
                   </p>
-                  <div className="mt-2 overflow-x-auto rounded-lg border border-line bg-surface">
-                    <table className="w-full border-collapse text-left text-sm">
-                      <thead>
-                        <tr className="border-b border-line bg-canvas text-xs uppercase tracking-[0.04em] text-muted">
-                          <th scope="col" className="px-3 py-2 font-semibold">
+                  <div className="mt-2 max-h-72 overflow-auto rounded-control border border-line bg-surface">
+                    <table className="w-full border-collapse text-left text-xs">
+                      <thead className="sticky top-0 z-10 bg-canvas">
+                        <tr className="border-b border-line text-[11px] font-medium uppercase tracking-[0.06em] text-muted">
+                          <th scope="col" className="whitespace-nowrap px-3 py-2 font-medium">
                             Fila
                           </th>
-                          <th scope="col" className="px-3 py-2 font-semibold">
+                          <th scope="col" className="whitespace-nowrap px-3 py-2 font-medium">
                             Columna
                           </th>
-                          <th scope="col" className="px-3 py-2 font-semibold">
+                          <th scope="col" className="px-3 py-2 font-medium">
                             Mensaje
                           </th>
                         </tr>
                       </thead>
-                      <tbody>
+                      <tbody className="divide-y divide-line">
                         {csvErrors.map((item, index) => (
                           <tr
                             key={`${item.row}-${item.column}-${index}`}
-                            className="border-b border-line last:border-b-0"
+                            className="hover:bg-canvas/60"
                           >
-                            <td className="whitespace-nowrap px-3 py-2 font-medium tabular-nums text-ink">
+                            <td className="whitespace-nowrap px-3 py-1.5 font-medium tabular-nums text-ink">
                               {item.row}
                             </td>
-                            <td className="whitespace-nowrap px-3 py-2 font-mono text-xs text-ink">
+                            <td className="whitespace-nowrap px-3 py-1.5 font-mono text-ink">
                               {item.column}
                             </td>
-                            <td className="px-3 py-2 text-ink">{item.message}</td>
+                            <td className="px-3 py-1.5 text-ink">{item.message}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -298,18 +310,15 @@ export function DatasetsPage() {
                   </div>
                 </div>
               )}
-            </div>
+            </Alert>
           )}
-        </section>
+        </Card>
 
-        <aside
-          aria-labelledby="validation-rules-heading"
-          className="rounded-card border border-line bg-surface p-6 shadow-sm"
-        >
-          <h3 id="validation-rules-heading" className="text-base font-semibold text-ink">
+        <Card as="aside" padding="md" aria-labelledby="validation-rules-heading">
+          <h3 id="validation-rules-heading" className="text-section-title text-ink">
             Reglas de validación
           </h3>
-          <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-muted">
+          <ul className="mt-3 list-disc space-y-2.5 pl-5 text-sm leading-relaxed text-muted">
             <li>Solo archivos con extensión .csv y tamaño máximo de {MAX_CSV_SIZE_LABEL}.</li>
             <li>Debe incluir las columnas requeridas del esquema de colaboradores.</li>
             <li>Si existen errores de formato o rango, se muestran hasta 20 detalles por fila.</li>
@@ -319,176 +328,192 @@ export function DatasetsPage() {
             </li>
             <li>Los datos personales nunca se muestran en registros internos ni consola.</li>
           </ul>
-        </aside>
+        </Card>
       </div>
 
       {/* Sección inferior: historial de cargas */}
-      <section
-        aria-labelledby="datasets-list-heading"
-        className="rounded-card border border-line bg-surface p-6 shadow-sm"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <Card as="section" padding="none" aria-labelledby="datasets-list-heading">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
           <div>
-            <h3 id="datasets-list-heading" className="text-lg font-semibold text-ink">
+            <h3 id="datasets-list-heading" className="text-section-title text-ink">
               Cargas registradas
             </h3>
-            <p className="text-sm text-muted">
+            <p className="mt-0.5 text-xs text-muted">
               Ejecuta el cálculo de riesgo sobre cualquiera de las cargas almacenadas.
             </p>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => void loadDatasets()}
             disabled={listLoading}
-            className="rounded-lg border border-brand bg-surface px-3.5 py-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-60"
           >
+            <RefreshCw aria-hidden="true" strokeWidth={1.5} className="h-3.5 w-3.5 text-muted" />
             Actualizar lista
-          </button>
+          </Button>
         </div>
 
         {listLoading && (
           <div
             role="status"
             aria-live="polite"
-            className="mt-6 flex items-center gap-3 rounded-lg border border-line bg-canvas px-4 py-6 text-sm text-muted"
+            className="flex items-center gap-3 px-5 py-8 text-sm text-muted sm:px-6"
           >
-            <span
-              aria-hidden="true"
-              className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent"
-            />
+            <Spinner size="sm" className="text-brand" />
             Cargando listado de archivos…
           </div>
         )}
 
         {!listLoading && listError && (
-          <div
-            role="alert"
-            className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-risk-high/30 bg-risk-high-soft px-4 py-4 text-sm text-risk-high"
-          >
-            <span className="font-medium">{listError}</span>
-            <button
-              type="button"
-              onClick={() => void loadDatasets()}
-              className="rounded-lg bg-surface px-3 py-1.5 text-xs font-semibold text-risk-high ring-1 ring-risk-high/30 hover:bg-canvas"
+          <div className="p-5 sm:p-6">
+            <Alert
+              variant="error"
+              actions={
+                <Button variant="secondary" size="sm" onClick={() => void loadDatasets()}>
+                  Reintentar
+                </Button>
+              }
             >
-              Reintentar
-            </button>
+              {listError}
+            </Alert>
           </div>
         )}
 
         {!listLoading && !listError && datasets.length === 0 && (
-          <div className="mt-6 rounded-lg border border-dashed border-line bg-canvas px-4 py-8 text-center">
-            <p className="text-sm font-semibold text-ink">No hay cargas registradas todavía</p>
-            <p className="mt-1 text-sm text-muted">
-              Sube tu primer archivo CSV en el formulario superior para comenzar a evaluar el
-              riesgo de renuncia.
-            </p>
+          <div className="p-5 sm:p-6">
+            <EmptyState
+              icon={<FileSpreadsheet aria-hidden="true" strokeWidth={1.5} className="h-5 w-5" />}
+              title="No hay cargas registradas todavía"
+              description="Sube tu primer archivo CSV en el formulario superior para comenzar a evaluar el riesgo de renuncia."
+            />
           </div>
         )}
 
         {!listLoading && !listError && datasets.length > 0 && (
-          <div className="mt-5 space-y-4">
-            {datasets.map((dataset) => {
-              const isPredicting = Boolean(predictingIds[dataset.id]);
-              const prediction = predictions[dataset.id];
-              const predictionError = predictionErrors[dataset.id];
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead className="sticky top-0 z-10 bg-canvas">
+                <tr className="border-b border-line text-[11px] font-medium uppercase tracking-[0.06em] text-muted">
+                  <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
+                    Archivo
+                  </th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
+                    Filas
+                  </th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
+                    Fecha de carga
+                  </th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-4 py-3 text-right font-medium sm:px-5"
+                  >
+                    Acciones
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {datasets.map((dataset) => {
+                  const isPredicting = Boolean(predictingIds[dataset.id]);
+                  const prediction = predictions[dataset.id];
+                  const predictionError = predictionErrors[dataset.id];
 
-              return (
-                <article
-                  key={dataset.id}
-                  className="rounded-card border border-line bg-canvas/40 p-4 transition-colors hover:bg-canvas/80"
-                >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0">
-                      <h4 className="truncate text-base font-semibold text-ink">
-                        {dataset.filename}
-                      </h4>
-                      <p className="mt-0.5 text-sm text-muted">
-                        <span className="font-medium text-ink">{dataset.rows} filas</span> ·
-                        Cargado el {formatDateTime(dataset.created_at)}
-                      </p>
-                    </div>
-
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      <Link
-                        to={`/datasets/${dataset.id}/employees`}
-                        className="inline-flex items-center justify-center rounded-lg border border-brand bg-surface px-4 py-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft"
-                      >
-                        Ver empleados
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => void handlePredict(dataset.id)}
-                        disabled={isPredicting}
-                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        {isPredicting ? (
-                          <>
-                            <span
-                              aria-hidden="true"
-                              className="h-4 w-4 animate-spin rounded-full border-2 border-brand-ink border-t-transparent"
-                            />
-                            Calculando…
-                          </>
-                        ) : (
-                          "Calcular riesgo"
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {predictionError && (
-                    <div
-                      role="alert"
-                      className="mt-3 rounded-lg border border-risk-high/30 bg-risk-high-soft px-3.5 py-2.5 text-sm font-medium text-risk-high"
-                    >
-                      {predictionError}
-                    </div>
-                  )}
-
-                  {prediction && (
-                    <div
-                      role="status"
-                      aria-live="polite"
-                      className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-line bg-surface p-3.5 sm:grid-cols-4"
-                    >
-                      <div>
-                        <p className="text-xs text-muted">Empleados</p>
-                        <p className="mt-0.5 text-xl font-bold tabular-nums text-ink">
-                          {prediction.employees}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-muted">En riesgo</p>
-                        <p className="mt-0.5 text-xl font-bold tabular-nums text-risk-high">
-                          {prediction.at_risk}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-muted">Umbral</p>
-                        <p className="mt-0.5 text-xl font-bold tabular-nums text-ink">
-                          {prediction.threshold.toFixed(2)}{" "}
-                          <span className="text-xs font-normal text-muted">
-                            ({formatPercent(prediction.threshold)})
+                  return (
+                    <Fragment key={dataset.id}>
+                      <tr className="transition-colors hover:bg-canvas/70">
+                        <td className="max-w-xs px-4 py-3.5 font-semibold text-ink sm:px-5">
+                          <span className="block truncate" title={dataset.filename}>
+                            {dataset.filename}
                           </span>
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-muted">Versión del modelo</p>
-                        <p className="mt-0.5 text-xl font-bold text-brand">
-                          {prediction.model_version.startsWith("v")
-                            ? prediction.model_version
-                            : `v${prediction.model_version}`}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                </article>
-              );
-            })}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 tabular-nums text-ink sm:px-5">
+                          {dataset.rows} filas
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 tabular-nums text-muted sm:px-5">
+                          {formatDateTime(dataset.created_at)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                            <Link
+                              to={`/datasets/${dataset.id}/employees`}
+                              className={buttonClasses({
+                                variant: "ghost",
+                                size: "sm",
+                                className: "text-brand hover:bg-brand-soft/60 hover:text-brand-hover",
+                              })}
+                            >
+                              Ver empleados
+                            </Link>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              loading={isPredicting}
+                              onClick={() => void handlePredict(dataset.id)}
+                            >
+                              {isPredicting ? "Calculando…" : "Calcular riesgo"}
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+
+                      {predictionError && (
+                        <tr className="bg-canvas/40">
+                          <td colSpan={4} className="px-4 py-3 sm:px-5">
+                            <Alert variant="error">{predictionError}</Alert>
+                          </td>
+                        </tr>
+                      )}
+
+                      {prediction && (
+                        <tr className="bg-canvas/40">
+                          <td colSpan={4} className="px-4 py-3 sm:px-5">
+                            <div
+                              role="status"
+                              aria-live="polite"
+                              className="grid grid-cols-2 gap-4 rounded-control border border-line bg-surface p-4 sm:grid-cols-4"
+                            >
+                              <div>
+                                <p className="text-xs font-medium text-muted">Empleados</p>
+                                <p className="mt-1 text-xl font-semibold tabular-nums text-ink">
+                                  {prediction.employees}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-xs font-medium text-muted">En riesgo</p>
+                                <p className="mt-1 text-xl font-semibold tabular-nums text-risk-high">
+                                  {prediction.at_risk}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-xs font-medium text-muted">Umbral</p>
+                                <p className="mt-1 text-xl font-semibold tabular-nums text-ink">
+                                  {prediction.threshold.toFixed(2)}{" "}
+                                  <span className="text-xs font-normal text-muted">
+                                    ({formatPercent(prediction.threshold)})
+                                  </span>
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-xs font-medium text-muted">
+                                  Versión del modelo
+                                </p>
+                                <p className="mt-1 text-xl font-semibold tabular-nums text-ink">
+                                  {prediction.model_version.startsWith("v")
+                                    ? prediction.model_version
+                                    : `v${prediction.model_version}`}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
-      </section>
+      </Card>
     </div>
   );
 }
