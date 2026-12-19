@@ -161,7 +161,7 @@ export function DatasetsPage() {
       />
 
       {/* Sección superior: formulario de subida + reglas */}
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid items-start gap-6 lg:grid-cols-3">
         <Card
           as="section"
           padding="md"
@@ -436,9 +436,8 @@ export function DatasetsPage() {
                             <Link
                               to={`/datasets/${dataset.id}/employees`}
                               className={buttonClasses({
-                                variant: "ghost",
+                                variant: "link",
                                 size: "sm",
-                                className: "text-brand hover:bg-brand-soft/60 hover:text-brand-hover",
                               })}
                             >
                               Ver empleados

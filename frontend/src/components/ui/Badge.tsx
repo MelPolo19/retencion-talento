@@ -6,8 +6,9 @@ import type { HTMLAttributes, ReactNode } from "react";
  * - medio: advertencia o estado pendiente (ámbar oscuro).
  * - bajo: riesgo bajo o estado favorable (verde bosque).
  * - neutro: estado sin calcular o etiqueta informativa neutra.
+ * - marca: etiqueta destacada en azul marino institucional (roles, factores accionables).
  */
-export type BadgeVariant = "alto" | "medio" | "bajo" | "neutro";
+export type BadgeVariant = "alto" | "medio" | "bajo" | "neutro" | "marca";
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant;
@@ -19,6 +20,7 @@ const VARIANT_CLASSES: Record<BadgeVariant, string> = {
   medio: "border-risk-mid/25 bg-risk-mid-soft text-risk-mid",
   bajo: "border-risk-low/25 bg-risk-low-soft text-risk-low",
   neutro: "border-line bg-canvas text-muted",
+  marca: "border-brand/25 bg-brand-soft text-brand",
 };
 
 export function Badge({

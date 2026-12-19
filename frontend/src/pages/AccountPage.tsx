@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, isAbortError, isApiError } from "../api";
 import { useAuth } from "../auth/AuthContext";
+import { Alert, Badge, Button, Card, PageHeader } from "../components/ui";
 import { formatRoleLabel } from "../utils/format";
 
 const PASSWORD_MIN_LENGTH = 10;
@@ -140,48 +141,41 @@ export function AccountPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 id="account-heading" className="text-2xl font-semibold text-ink">
-          Mi cuenta
-        </h2>
-        <p className="mt-1 max-w-3xl text-sm text-muted">
-          Consulta tu información de acceso y actualiza tu contraseña personal.
-        </p>
-      </div>
+    <div className="w-full max-w-2xl space-y-6">
+      <PageHeader
+        headingId="account-heading"
+        title="Mi cuenta"
+        description="Consulta tu información de acceso y actualiza tu contraseña personal."
+      />
 
       {user && (
-        <section
-          aria-labelledby="account-info-heading"
-          className="max-w-xl rounded-card border border-line bg-surface p-6 shadow-sm"
-        >
-          <h3 id="account-info-heading" className="text-base font-semibold text-ink">
+        <Card as="section" padding="md" aria-labelledby="account-info-heading">
+          <h3 id="account-info-heading" className="text-section-title text-ink">
             Datos de la cuenta
           </h3>
-          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+          <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
             <div>
-              <dt className="text-xs font-medium text-muted">Nombre</dt>
+              <dt className="text-label text-muted">Nombre</dt>
               <dd className="mt-1 font-medium text-ink">{user.name}</dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-muted">
-                Correo electrónico
-              </dt>
+              <dt className="text-label text-muted">Correo electrónico</dt>
               <dd className="mt-1 break-all text-ink">{user.email}</dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-muted">Rol</dt>
-              <dd className="mt-1 text-ink">{formatRoleLabel(user.role)}</dd>
+              <dt className="text-label text-muted">Rol</dt>
+              <dd className="mt-1">
+                <Badge variant={user.role === "admin" ? "marca" : "neutro"}>
+                  {formatRoleLabel(user.role)}
+                </Badge>
+              </dd>
             </div>
           </dl>
-        </section>
+        </Card>
       )}
 
-      <section
-        aria-labelledby="change-password-heading"
-        className="max-w-xl rounded-card border border-line bg-surface p-6 shadow-sm"
-      >
-        <h3 id="change-password-heading" className="text-lg font-semibold text-ink">
+      <Card as="section" padding="md" aria-labelledby="change-password-heading">
+        <h3 id="change-password-heading" className="text-section-title text-ink">
           Cambiar contraseña
         </h3>
         <p className="mt-1 text-sm text-muted">
@@ -189,30 +183,32 @@ export function AccountPage() {
           distinta de la actual.
         </p>
 
+        <ul
+          aria-label="Requisitos de contraseña"
+          className="mt-3 list-disc space-y-1 rounded-control border border-line bg-canvas/60 py-2.5 pl-8 pr-3.5 text-xs text-muted"
+        >
+          <li>Longitud entre {PASSWORD_MIN_LENGTH} y {PASSWORD_MAX_LENGTH} caracteres.</li>
+          <li>Debe ser distinta de tu contraseña actual.</li>
+          <li>La confirmación debe coincidir exactamente.</li>
+        </ul>
+
         {errorMessage && (
-          <div
-            role="alert"
-            className="mt-4 rounded-lg border border-risk-high/30 bg-risk-high-soft px-3.5 py-3 text-sm font-medium text-risk-high"
-          >
+          <Alert variant="error" className="mt-4">
             {errorMessage}
-          </div>
+          </Alert>
         )}
 
         {successMessage && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="mt-4 rounded-lg border border-risk-low/30 bg-risk-low-soft/70 px-3.5 py-3 text-sm font-semibold text-risk-low"
-          >
+          <Alert variant="success" className="mt-4">
             {successMessage}
-          </div>
+          </Alert>
         )}
 
         <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
           <div>
             <label
               htmlFor="account-current-password"
-              className="block text-sm font-medium text-ink"
+              className="block text-label text-ink"
             >
               Contraseña actual
             </label>
@@ -226,14 +222,14 @@ export function AccountPage() {
               maxLength={PASSWORD_MAX_LENGTH}
               disabled={submitting}
               placeholder="Ingresa tu contraseña actual"
-              className="mt-1.5 block w-full rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas"
+              className="mt-1.5 block w-full rounded-control border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
             />
           </div>
 
           <div>
             <label
               htmlFor="account-new-password"
-              className="block text-sm font-medium text-ink"
+              className="block text-label text-ink"
             >
               Nueva contraseña
             </label>
@@ -249,7 +245,7 @@ export function AccountPage() {
               aria-describedby="account-new-password-help"
               disabled={submitting}
               placeholder="Mínimo 10 caracteres"
-              className="mt-1.5 block w-full rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas"
+              className="mt-1.5 block w-full rounded-control border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
             />
             <p id="account-new-password-help" className="mt-1 text-xs text-muted">
               Debe tener entre {PASSWORD_MIN_LENGTH} y {PASSWORD_MAX_LENGTH} caracteres.
@@ -259,7 +255,7 @@ export function AccountPage() {
           <div>
             <label
               htmlFor="account-confirm-password"
-              className="block text-sm font-medium text-ink"
+              className="block text-label text-ink"
             >
               Confirmar nueva contraseña
             </label>
@@ -274,29 +270,23 @@ export function AccountPage() {
               maxLength={PASSWORD_MAX_LENGTH}
               disabled={submitting}
               placeholder="Repite la nueva contraseña"
-              className="mt-1.5 block w-full rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas"
+              className="mt-1.5 block w-full rounded-control border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
             />
           </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-          >
-            {submitting ? (
-              <>
-                <span
-                  aria-hidden="true"
-                  className="h-4 w-4 animate-spin rounded-full border-2 border-brand-ink border-t-transparent"
-                />
-                Actualizando contraseña…
-              </>
-            ) : (
-              "Cambiar contraseña"
-            )}
-          </button>
+          <div className="pt-1">
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              loading={submitting}
+              className="w-full sm:w-auto"
+            >
+              {submitting ? "Actualizando contraseña…" : "Cambiar contraseña"}
+            </Button>
+          </div>
         </form>
-      </section>
+      </Card>
     </div>
   );
 }

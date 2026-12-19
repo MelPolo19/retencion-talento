@@ -8,6 +8,7 @@ export interface PageHeaderProps {
   description?: string;
   backTo?: string;
   backLabel?: string;
+  badge?: ReactNode;
   actions?: ReactNode;
   headingId?: string;
   /** Nivel semántico del título: h1 o h2 (por defecto h2 dentro de AppLayout). */
@@ -20,6 +21,7 @@ export function PageHeader({
   description,
   backTo,
   backLabel = "Volver",
+  badge,
   actions,
   headingId,
   headingLevel = "h2",
@@ -46,12 +48,15 @@ export function PageHeader({
             {backLabel}
           </Link>
         )}
-        <Heading
-          id={headingId}
-          className="font-serif text-page-title text-ink sm:text-[1.875rem]"
-        >
-          {title}
-        </Heading>
+        <div className="flex flex-wrap items-center gap-3">
+          <Heading
+            id={headingId}
+            className="font-serif text-page-title text-ink sm:text-[1.875rem]"
+          >
+            {title}
+          </Heading>
+          {badge}
+        </div>
         {description && (
           <p className="mt-1.5 max-w-3xl text-subtitle text-muted">{description}</p>
         )}

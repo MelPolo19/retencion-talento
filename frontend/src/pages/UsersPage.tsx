@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { RefreshCw, Users } from "lucide-react";
 import {
   api,
   isAbortError,
@@ -7,6 +8,15 @@ import {
   type UserRole,
 } from "../api";
 import { useAuth } from "../auth/AuthContext";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  PageHeader,
+  Spinner,
+} from "../components/ui";
 import { formatRoleLabel } from "../utils/format";
 
 const PASSWORD_MIN_LENGTH = 10;
@@ -403,54 +413,46 @@ export function UsersPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 id="users-heading" className="text-2xl font-semibold text-ink">
-          Gestión de usuarios
-        </h2>
-        <p className="mt-1 max-w-3xl text-sm text-muted">
-          Administración de cuentas y roles de acceso al sistema.
-        </p>
-      </div>
+      <PageHeader
+        headingId="users-heading"
+        title="Gestión de usuarios"
+        description="Administración de cuentas y roles de acceso al sistema."
+      />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Formulario Crear usuario */}
-        <section
-          aria-labelledby="create-user-heading"
-          className="rounded-card border border-line bg-surface p-6 shadow-sm lg:col-span-1"
-        >
-          <h3 id="create-user-heading" className="text-lg font-semibold text-ink">
+      {/* Formulario Crear usuario */}
+      <Card as="section" padding="md" aria-labelledby="create-user-heading">
+        <div>
+          <h3 id="create-user-heading" className="text-section-title text-ink">
             Crear usuario
           </h3>
-          <p className="mt-1 text-sm text-muted">
+          <p className="mt-0.5 text-sm text-muted">
             Registra una nueva cuenta con rol de administrador o de RR. HH.
           </p>
+        </div>
 
-          {createError && (
-            <div
-              role="alert"
-              className="mt-4 rounded-lg border border-risk-high/30 bg-risk-high-soft px-3.5 py-3 text-sm font-medium text-risk-high"
-            >
-              {createError}
-            </div>
-          )}
+        {createError && (
+          <Alert variant="error" className="mt-4">
+            {createError}
+          </Alert>
+        )}
 
-          {createdUser && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="mt-4 rounded-lg border border-risk-low/30 bg-risk-low-soft/70 px-3.5 py-3 text-sm text-ink"
-            >
-              <p className="font-semibold text-risk-low">Usuario creado correctamente</p>
-              <p className="mt-1 text-xs text-ink">
-                <span className="font-medium">{createdUser.name}</span> ({createdUser.email}) ·{" "}
-                {getRoleDisplay(createdUser.role)}
-              </p>
-            </div>
-          )}
+        {createdUser && (
+          <Alert
+            variant="success"
+            title="Usuario creado correctamente"
+            className="mt-4"
+          >
+            <p className="text-xs text-ink">
+              <span className="font-medium">{createdUser.name}</span> ({createdUser.email}) ·{" "}
+              {getRoleDisplay(createdUser.role)}
+            </p>
+          </Alert>
+        )}
 
-          <form onSubmit={handleCreateSubmit} noValidate className="mt-5 space-y-4">
+        <form onSubmit={handleCreateSubmit} noValidate className="mt-5 space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="create-user-name" className="block text-sm font-medium text-ink">
+              <label htmlFor="create-user-name" className="block text-label text-ink">
                 Nombre
               </label>
               <input
@@ -464,12 +466,12 @@ export function UsersPage() {
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder="Nombre completo"
-                className="mt-1.5 block w-full rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas"
+                className="mt-1.5 block w-full rounded-control border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
               />
             </div>
 
             <div>
-              <label htmlFor="create-user-email" className="block text-sm font-medium text-ink">
+              <label htmlFor="create-user-email" className="block text-label text-ink">
                 Correo electrónico
               </label>
               <input
@@ -482,15 +484,12 @@ export function UsersPage() {
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="usuario@empresa.com"
-                className="mt-1.5 block w-full rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas"
+                className="mt-1.5 block w-full rounded-control border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
               />
             </div>
 
             <div>
-              <label
-                htmlFor="create-user-password"
-                className="block text-sm font-medium text-ink"
-              >
+              <label htmlFor="create-user-password" className="block text-label text-ink">
                 Contraseña
               </label>
               <input
@@ -505,7 +504,7 @@ export function UsersPage() {
                 aria-describedby="create-user-password-help"
                 disabled={submitting}
                 placeholder="Mínimo 10 caracteres"
-                className="mt-1.5 block w-full rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas"
+                className="mt-1.5 block w-full rounded-control border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
               />
               <p id="create-user-password-help" className="mt-1 text-xs text-muted">
                 Debe tener al menos {PASSWORD_MIN_LENGTH} caracteres.
@@ -513,7 +512,7 @@ export function UsersPage() {
             </div>
 
             <div>
-              <label htmlFor="create-user-role" className="block text-sm font-medium text-ink">
+              <label htmlFor="create-user-role" className="block text-label text-ink">
                 Rol
               </label>
               <select
@@ -522,358 +521,325 @@ export function UsersPage() {
                 disabled={submitting}
                 value={role}
                 onChange={(event) => setRole(event.target.value as UserRole)}
-                className="mt-1.5 block w-full rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas"
+                className="mt-1.5 block w-full rounded-control border border-line bg-surface px-3.5 py-2 text-sm text-ink transition-colors hover:border-brand/50 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
               >
                 <option value="rrhh">RR. HH.</option>
                 <option value="admin">Administrador</option>
               </select>
             </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {submitting ? (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="h-4 w-4 animate-spin rounded-full border-2 border-brand-ink border-t-transparent"
-                  />
-                  Creando usuario…
-                </>
-              ) : (
-                "Crear usuario"
-              )}
-            </button>
-          </form>
-        </section>
-
-        {/* Tabla de usuarios */}
-        <section
-          aria-labelledby="users-list-heading"
-          className="rounded-card border border-line bg-surface p-6 shadow-sm lg:col-span-2"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 id="users-list-heading" className="text-lg font-semibold text-ink">
-                Usuarios registrados
-              </h3>
-              <p className="text-sm text-muted">
-                Cuentas con acceso habilitado o restringido en la plataforma.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => void loadUsers()}
-              disabled={listLoading}
-              className="rounded-lg border border-brand bg-surface px-3.5 py-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              Actualizar lista
-            </button>
           </div>
 
-          {(statusError || resetError) && (
-            <div
-              role="alert"
-              className="mt-4 rounded-lg border border-risk-high/30 bg-risk-high-soft px-4 py-3 text-sm font-medium text-risk-high"
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-4">
+            <Button type="submit" variant="primary" size="md" loading={submitting}>
+              {submitting ? "Creando usuario…" : "Crear usuario"}
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      {/* Tabla de usuarios */}
+      <Card as="section" padding="none" aria-labelledby="users-list-heading">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
+          <div>
+            <h3 id="users-list-heading" className="text-section-title text-ink">
+              Usuarios registrados
+            </h3>
+            <p className="mt-0.5 text-xs text-muted">
+              Cuentas con acceso habilitado o restringido en la plataforma.
+            </p>
+          </div>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void loadUsers()}
+            disabled={listLoading}
+          >
+            <RefreshCw aria-hidden="true" strokeWidth={1.5} className="h-3.5 w-3.5 text-muted" />
+            Actualizar lista
+          </Button>
+        </div>
+
+        {(statusError || resetError || resetSuccess) && (
+          <div className="space-y-3 px-5 pt-4 sm:px-6">
+            {(statusError || resetError) && (
+              <Alert variant="error">{statusError ?? resetError}</Alert>
+            )}
+
+            {resetSuccess && <Alert variant="success">{resetSuccess}</Alert>}
+          </div>
+        )}
+
+        {listLoading && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center gap-3 px-5 py-8 text-sm text-muted sm:px-6"
+          >
+            <Spinner size="sm" className="text-brand" />
+            Cargando usuarios…
+          </div>
+        )}
+
+        {!listLoading && listError && (
+          <div className="p-5 sm:p-6">
+            <Alert
+              variant="error"
+              actions={
+                <Button variant="secondary" size="sm" onClick={() => void loadUsers()}>
+                  Reintentar
+                </Button>
+              }
             >
-              {statusError ?? resetError}
-            </div>
-          )}
+              {listError}
+            </Alert>
+          </div>
+        )}
 
-          {resetSuccess && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="mt-4 rounded-lg border border-risk-low/30 bg-risk-low-soft/70 px-4 py-3 text-sm font-medium text-risk-low"
-            >
-              {resetSuccess}
-            </div>
-          )}
+        {!listLoading && !listError && users.length === 0 && (
+          <div className="p-5 sm:p-6">
+            <EmptyState
+              icon={<Users aria-hidden="true" strokeWidth={1.5} className="h-5 w-5" />}
+              title="No hay usuarios registrados todavía"
+              description="Utiliza el formulario para crear la primera cuenta de acceso."
+            />
+          </div>
+        )}
 
-          {listLoading && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="mt-6 flex items-center gap-3 rounded-lg border border-line bg-canvas px-4 py-6 text-sm text-muted"
-            >
-              <span
-                aria-hidden="true"
-                className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent"
-              />
-              Cargando usuarios…
-            </div>
-          )}
-
-          {!listLoading && listError && (
-            <div
-              role="alert"
-              className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-risk-high/30 bg-risk-high-soft px-4 py-4 text-sm text-risk-high"
-            >
-              <span className="font-medium">{listError}</span>
-              <button
-                type="button"
-                onClick={() => void loadUsers()}
-                className="rounded-lg bg-surface px-3 py-1.5 text-xs font-semibold text-risk-high ring-1 ring-risk-high/30 hover:bg-canvas"
-              >
-                Reintentar
-              </button>
-            </div>
-          )}
-
-          {!listLoading && !listError && users.length === 0 && (
-            <div className="mt-6 rounded-lg border border-dashed border-line bg-canvas px-4 py-8 text-center">
-              <p className="text-sm font-semibold text-ink">
-                No hay usuarios registrados todavía
-              </p>
-              <p className="mt-1 text-sm text-muted">
-                Utiliza el formulario para crear la primera cuenta de acceso.
-              </p>
-            </div>
-          )}
-
-          {!listLoading && !listError && users.length > 0 && (
-            <div className="mt-5 overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line text-xs uppercase tracking-[0.04em] text-muted">
-                    <th scope="col" className="px-3 py-2.5 font-semibold">
-                      Nombre
+        {!listLoading && !listError && users.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead className="bg-canvas">
+                <tr className="border-b border-line text-[11px] font-medium uppercase tracking-[0.06em] text-muted">
+                  <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
+                    Nombre
+                  </th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
+                    Correo electrónico
+                  </th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
+                    Rol
+                  </th>
+                  {showStatusColumn && (
+                    <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
+                      Estado
                     </th>
-                    <th scope="col" className="px-3 py-2.5 font-semibold">
-                      Correo electrónico
+                  )}
+                  {showStatusColumn && (
+                    <th
+                      scope="col"
+                      className="whitespace-nowrap px-4 py-3 text-right font-medium sm:px-5"
+                    >
+                      Acciones
                     </th>
-                    <th scope="col" className="px-3 py-2.5 font-semibold">
-                      Rol
-                    </th>
-                    {showStatusColumn && (
-                      <th scope="col" className="px-3 py-2.5 font-semibold">
-                        Estado
-                      </th>
-                    )}
-                    {showStatusColumn && (
-                      <th scope="col" className="px-3 py-2.5 text-right font-semibold">
-                        Acciones
-                      </th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.map((user) => {
-                    const isSelf =
-                      currentUserEmail !== null &&
-                      user.email.trim().toLowerCase() === currentUserEmail;
-                    const isUpdating = Boolean(updatingUserIds[user.id]);
-                    const isConfirmingDeactivate = confirmingDeactivateId === user.id;
-                    const isResettingPassword = resettingUserId === user.id;
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {users.map((user) => {
+                  const isSelf =
+                    currentUserEmail !== null &&
+                    user.email.trim().toLowerCase() === currentUserEmail;
+                  const isUpdating = Boolean(updatingUserIds[user.id]);
+                  const isConfirmingDeactivate = confirmingDeactivateId === user.id;
+                  const isResettingPassword = resettingUserId === user.id;
 
-                    return (
-                      <tr
-                        key={user.id}
-                        className="border-b border-line transition-colors last:border-b-0 hover:bg-brand-soft/40"
-                      >
-                        <td className="px-3 py-3 font-medium text-ink">{user.name}</td>
-                        <td className="px-3 py-3 text-ink">{user.email}</td>
-                        <td className="whitespace-nowrap px-3 py-3">
-                          <span
-                            className={[
-                              "inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold",
-                              user.role === "admin"
-                                ? "bg-brand-soft text-brand"
-                                : "bg-canvas text-ink",
-                            ].join(" ")}
-                          >
-                            {getRoleDisplay(user.role)}
-                          </span>
-                        </td>
-                        {showStatusColumn && (
-                          <td className="whitespace-nowrap px-3 py-3">
-                            {typeof user.active === "boolean" ? (
-                              user.active ? (
-                                <span className="inline-block rounded-full bg-risk-low-soft px-2.5 py-0.5 text-xs font-semibold text-risk-low">
-                                  Activo
-                                </span>
-                              ) : (
-                                <span className="inline-block rounded-full bg-canvas px-2.5 py-0.5 text-xs font-semibold text-muted">
-                                  Inactivo
-                                </span>
-                              )
+                  return (
+                    <tr
+                      key={user.id}
+                      className="transition-colors hover:bg-canvas/70"
+                    >
+                      <td className="px-4 py-3.5 font-semibold text-ink sm:px-5">
+                        {user.name}
+                      </td>
+                      <td className="px-4 py-3.5 text-ink sm:px-5">{user.email}</td>
+                      <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
+                        <Badge variant={user.role === "admin" ? "marca" : "neutro"}>
+                          {getRoleDisplay(user.role)}
+                        </Badge>
+                      </td>
+                      {showStatusColumn && (
+                        <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
+                          {typeof user.active === "boolean" ? (
+                            user.active ? (
+                              <Badge variant="bajo">Activo</Badge>
                             ) : (
-                              <span className="text-xs text-muted">—</span>
-                            )}
-                          </td>
-                        )}
-                        {showStatusColumn && (
-                          <td className="px-3 py-3 text-right">
-                            {typeof user.active === "boolean" ? (
-                              isSelf ? (
-                                <div className="inline-flex flex-col items-end gap-2">
-                                  <div className="inline-flex flex-col items-end gap-1">
-                                    <button
-                                      type="button"
-                                      disabled
-                                      aria-describedby={`self-account-hint-${user.id}`}
-                                      className="rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs font-semibold text-muted opacity-60 cursor-not-allowed"
+                              <Badge variant="neutro">Inactivo</Badge>
+                            )
+                          ) : (
+                            <span className="text-xs text-muted">—</span>
+                          )}
+                        </td>
+                      )}
+                      {showStatusColumn && (
+                        <td className="px-4 py-3.5 text-right sm:px-5">
+                          {typeof user.active === "boolean" ? (
+                            isSelf ? (
+                              <div className="inline-flex flex-col items-end gap-2">
+                                <div className="inline-flex flex-col items-end gap-1">
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled
+                                    aria-describedby={`self-account-hint-${user.id}`}
+                                  >
+                                    {user.active ? "Desactivar" : "Activar"}
+                                  </Button>
+                                  <span
+                                    id={`self-account-hint-${user.id}`}
+                                    className="text-xs text-muted"
+                                  >
+                                    No puedes desactivar tu propia cuenta
+                                  </span>
+                                </div>
+                                <div className="inline-flex flex-col items-end gap-1">
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled
+                                    aria-describedby={`self-password-hint-${user.id}`}
+                                  >
+                                    Restablecer contraseña
+                                  </Button>
+                                  <span
+                                    id={`self-password-hint-${user.id}`}
+                                    className="text-xs text-muted"
+                                  >
+                                    Usa Mi cuenta para cambiar tu contraseña
+                                  </span>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="inline-flex flex-col items-end gap-2">
+                                <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                                  {user.active ? (
+                                    isConfirmingDeactivate ? (
+                                      <div
+                                        role="group"
+                                        aria-label={`Confirmar desactivación de ${user.name}`}
+                                        className="inline-flex flex-wrap items-center justify-end gap-2"
+                                      >
+                                        <span className="text-xs font-medium text-risk-high">
+                                          ¿Desactivar cuenta?
+                                        </span>
+                                        <Button
+                                          variant="danger"
+                                          size="sm"
+                                          loading={isUpdating}
+                                          onClick={() => void handleToggleUserStatus(user, false)}
+                                        >
+                                          {isUpdating ? "Desactivando…" : "Confirmar"}
+                                        </Button>
+                                        <Button
+                                          variant="secondary"
+                                          size="sm"
+                                          disabled={isUpdating}
+                                          onClick={() => setConfirmingDeactivateId(null)}
+                                        >
+                                          Cancelar
+                                        </Button>
+                                      </div>
+                                    ) : (
+                                      <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        disabled={isUpdating}
+                                        onClick={() => {
+                                          clearResetPasswordInput();
+                                          setResettingUserId(null);
+                                          setResetError(null);
+                                          setResetSuccess(null);
+                                          setStatusError(null);
+                                          setConfirmingDeactivateId(user.id);
+                                        }}
+                                      >
+                                        Desactivar
+                                      </Button>
+                                    )
+                                  ) : (
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      loading={isUpdating}
+                                      onClick={() => void handleToggleUserStatus(user, true)}
                                     >
-                                      {user.active ? "Desactivar" : "Activar"}
-                                    </button>
-                                    <span
-                                      id={`self-account-hint-${user.id}`}
-                                      className="text-xs text-muted"
-                                    >
-                                      No puedes desactivar tu propia cuenta
-                                    </span>
-                                  </div>
-                                  <div className="inline-flex flex-col items-end gap-1">
-                                    <button
-                                      type="button"
-                                      disabled
-                                      aria-describedby={`self-password-hint-${user.id}`}
-                                      className="rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs font-semibold text-muted opacity-60 cursor-not-allowed"
+                                      {isUpdating ? "Activando…" : "Activar"}
+                                    </Button>
+                                  )}
+
+                                  {!isResettingPassword && (
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      disabled={isUpdating || resetSubmitting}
+                                      onClick={() => openResetPasswordForm(user.id)}
                                     >
                                       Restablecer contraseña
-                                    </button>
-                                    <span
-                                      id={`self-password-hint-${user.id}`}
-                                      className="text-xs text-muted"
-                                    >
-                                      Usa Mi cuenta para cambiar tu contraseña
-                                    </span>
-                                  </div>
-                                </div>
-                              ) : (
-                                <div className="inline-flex flex-col items-end gap-2">
-                                  <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                                    {user.active ? (
-                                      isConfirmingDeactivate ? (
-                                        <div
-                                          role="group"
-                                          aria-label={`Confirmar desactivación de ${user.name}`}
-                                          className="inline-flex flex-wrap items-center justify-end gap-2"
-                                        >
-                                          <span className="text-xs font-medium text-risk-high">
-                                            ¿Desactivar cuenta?
-                                          </span>
-                                          <button
-                                            type="button"
-                                            disabled={isUpdating}
-                                            onClick={() => void handleToggleUserStatus(user, false)}
-                                            className="rounded-lg bg-risk-high px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                                          >
-                                            {isUpdating ? "Desactivando…" : "Confirmar"}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            disabled={isUpdating}
-                                            onClick={() => setConfirmingDeactivateId(null)}
-                                            className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60"
-                                          >
-                                            Cancelar
-                                          </button>
-                                        </div>
-                                      ) : (
-                                        <button
-                                          type="button"
-                                          disabled={isUpdating}
-                                          onClick={() => {
-                                            clearResetPasswordInput();
-                                            setResettingUserId(null);
-                                            setResetError(null);
-                                            setResetSuccess(null);
-                                            setStatusError(null);
-                                            setConfirmingDeactivateId(user.id);
-                                          }}
-                                          className="rounded-lg border border-risk-high/40 bg-surface px-3 py-1.5 text-xs font-semibold text-risk-high transition-colors hover:bg-risk-high-soft disabled:cursor-not-allowed disabled:opacity-60"
-                                        >
-                                          Desactivar
-                                        </button>
-                                      )
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        disabled={isUpdating}
-                                        onClick={() => void handleToggleUserStatus(user, true)}
-                                        className="rounded-lg border border-brand bg-surface px-3 py-1.5 text-xs font-semibold text-brand transition-colors hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-60"
-                                      >
-                                        {isUpdating ? "Activando…" : "Activar"}
-                                      </button>
-                                    )}
-
-                                    {!isResettingPassword && (
-                                      <button
-                                        type="button"
-                                        disabled={isUpdating || resetSubmitting}
-                                        onClick={() => openResetPasswordForm(user.id)}
-                                        className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60"
-                                      >
-                                        Restablecer contraseña
-                                      </button>
-                                    )}
-                                  </div>
-
-                                  {isResettingPassword && (
-                                    <form
-                                      onSubmit={(event) =>
-                                        void handleResetPasswordSubmit(event, user)
-                                      }
-                                      noValidate
-                                      aria-label={`Restablecer contraseña de ${user.name}`}
-                                      className="flex flex-wrap items-center justify-end gap-2 rounded-lg border border-line bg-canvas p-2.5"
-                                    >
-                                      <label
-                                        htmlFor={`reset-password-${user.id}`}
-                                        className="sr-only"
-                                      >
-                                        Nueva contraseña para {user.name}
-                                      </label>
-                                      <input
-                                        ref={resetPasswordInputRef}
-                                        id={`reset-password-${user.id}`}
-                                        name="password"
-                                        type="password"
-                                        autoComplete="new-password"
-                                        required
-                                        minLength={PASSWORD_MIN_LENGTH}
-                                        maxLength={PASSWORD_MAX_LENGTH}
-                                        disabled={resetSubmitting}
-                                        placeholder="Nueva contraseña (10–128)"
-                                        className="w-48 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs text-ink placeholder:text-muted/70 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas"
-                                      />
-                                      <button
-                                        type="submit"
-                                        disabled={resetSubmitting}
-                                        className="rounded-lg bg-brand px-2.5 py-1 text-xs font-semibold text-brand-ink transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
-                                      >
-                                        {resetSubmitting ? "Guardando…" : "Confirmar"}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={resetSubmitting}
-                                        onClick={closeResetPasswordForm}
-                                        className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60"
-                                      >
-                                        Cancelar
-                                      </button>
-                                    </form>
+                                    </Button>
                                   )}
                                 </div>
-                              )
-                            ) : (
-                              <span className="text-xs text-muted">—</span>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      </div>
+
+                                {isResettingPassword && (
+                                  <form
+                                    onSubmit={(event) =>
+                                      void handleResetPasswordSubmit(event, user)
+                                    }
+                                    noValidate
+                                    aria-label={`Restablecer contraseña de ${user.name}`}
+                                    className="flex flex-wrap items-center justify-end gap-2 rounded-control border border-line bg-canvas p-2.5"
+                                  >
+                                    <label
+                                      htmlFor={`reset-password-${user.id}`}
+                                      className="sr-only"
+                                    >
+                                      Nueva contraseña para {user.name}
+                                    </label>
+                                    <input
+                                      ref={resetPasswordInputRef}
+                                      id={`reset-password-${user.id}`}
+                                      name="password"
+                                      type="password"
+                                      autoComplete="new-password"
+                                      required
+                                      minLength={PASSWORD_MIN_LENGTH}
+                                      maxLength={PASSWORD_MAX_LENGTH}
+                                      disabled={resetSubmitting}
+                                      placeholder="Nueva contraseña (10–128)"
+                                      className="w-48 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
+                                    />
+                                    <Button
+                                      type="submit"
+                                      variant="primary"
+                                      size="sm"
+                                      loading={resetSubmitting}
+                                    >
+                                      {resetSubmitting ? "Guardando…" : "Confirmar"}
+                                    </Button>
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      disabled={resetSubmitting}
+                                      onClick={closeResetPasswordForm}
+                                    >
+                                      Cancelar
+                                    </Button>
+                                  </form>
+                                )}
+                              </div>
+                            )
+                          ) : (
+                            <span className="text-xs text-muted">—</span>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }
