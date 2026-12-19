@@ -609,9 +609,9 @@ export function EmployeesPage() {
               </div>
             )}
 
-            <div className="max-h-[640px] overflow-auto">
+            <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
-                <thead className="sticky top-0 z-10 bg-canvas">
+                <thead className="bg-canvas">
                   <tr className="border-b border-line text-[11px] font-medium uppercase tracking-[0.06em] text-muted">
                     <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
                       Colaborador
@@ -690,9 +690,8 @@ export function EmployeesPage() {
                             <Link
                               to={`/datasets/${datasetId}/employees/${employee.employee_id}`}
                               className={buttonClasses({
-                                variant: "ghost",
+                                variant: "link",
                                 size: "sm",
-                                className: "text-brand hover:bg-brand-soft/60 hover:text-brand-hover",
                               })}
                             >
                               Ver detalle

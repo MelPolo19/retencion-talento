@@ -837,9 +837,8 @@ export function HomePage() {
                             <Link
                               to={`/datasets/${selectedDatasetId}/employees/${employee.employee_id}`}
                               className={buttonClasses({
-                                variant: "ghost",
+                                variant: "link",
                                 size: "sm",
-                                className: "text-brand hover:bg-brand-soft/60 hover:text-brand-hover",
                               })}
                             >
                               Ver detalle

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { ClipboardList } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -21,11 +22,29 @@ import {
   type RecommendationStatus,
   type RiskFactor,
 } from "../api";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  PageHeader,
+  Spinner,
+  type BadgeVariant,
+} from "../components/ui";
+import { resolveFactorLabel } from "../utils/factorLabels";
 import { formatDateTime, formatPercent1 } from "../utils/format";
 
 const MAX_SHAP_FACTORS = 5;
 const MAX_COMMENT_LENGTH = 1000;
 const SENSITIVE_VARIABLES = new Set(["age", "gender", "maritalstatus"]);
+const CHART_FONT_FAMILY = '"Inter Variable", "Inter", system-ui, sans-serif';
+const CHART_AXIS_TICK = {
+  fill: "#475467",
+  fontSize: 12,
+  fontFamily: CHART_FONT_FAMILY,
+};
+const CHART_AXIS_LINE = { stroke: "#e4e2dc", strokeWidth: 1 };
 
 interface ShapChartDatum {
   factor: string;
@@ -66,6 +85,32 @@ function formatSignedPoints(points: number): string {
   return "0.0 pts";
 }
 
+function buildSymmetricShapAxis(maxAbsValue: number): {
+  domain: [number, number];
+  ticks: number[];
+} {
+  const safeMax = Number.isFinite(maxAbsValue) && maxAbsValue > 0 ? maxAbsValue : 0;
+  let step: number;
+  if (safeMax <= 15) {
+    step = 5;
+  } else if (safeMax <= 30) {
+    step = 10;
+  } else if (safeMax <= 60) {
+    step = 20;
+  } else if (safeMax <= 75) {
+    step = 25;
+  } else {
+    step = 50;
+  }
+
+  const limit = Math.max(step, Math.ceil(safeMax / step) * step);
+  const ticks: number[] = [];
+  for (let value = -limit; value <= limit; value += step) {
+    ticks.push(value);
+  }
+  return { domain: [-limit, limit], ticks };
+}
+
 function translateGenerateError(error: unknown): string {
   if (isApiError(error)) {
     switch (error.status) {
@@ -84,78 +129,76 @@ function translateGenerateError(error: unknown): string {
   return "No se pudo generar el plan de retención. Inténtalo nuevamente.";
 }
 
-function statusMeta(status: RecommendationStatus): { label: string; badgeClass: string } {
+function statusMeta(status: RecommendationStatus): {
+  label: string;
+  variant: BadgeVariant;
+} {
   switch (status) {
     case "aplicado":
-      return {
-        label: "Aplicado",
-        badgeClass: "bg-risk-low-soft text-risk-low",
-      };
+      return { label: "Aplicado", variant: "bajo" };
     case "descartado":
-      return {
-        label: "Descartado",
-        badgeClass: "bg-canvas text-muted border border-line",
-      };
+      return { label: "Descartado", variant: "neutro" };
     case "pendiente":
     default:
-      return {
-        label: "Pendiente",
-        badgeClass: "bg-risk-mid-soft text-risk-mid",
-      };
+      return { label: "Pendiente", variant: "medio" };
   }
 }
 
-function priorityBadgeClass(priority: RecommendationPriority): string {
+function priorityBadgeVariant(priority: RecommendationPriority): BadgeVariant {
   switch (priority) {
     case "alta":
-      return "bg-risk-high-soft text-risk-high";
+      return "alto";
     case "media":
-      return "bg-risk-mid-soft text-risk-mid";
+      return "medio";
     case "baja":
     default:
-      return "bg-risk-low-soft text-risk-low";
+      return "neutro";
   }
 }
 
-interface RiskGaugeProps {
+interface RiskProbabilityBarProps {
   probability: number;
   threshold: number;
   atRisk: boolean;
 }
 
-function RiskGauge({ probability, threshold, atRisk }: RiskGaugeProps) {
+function RiskProbabilityBar({
+  probability,
+  threshold,
+  atRisk,
+}: RiskProbabilityBarProps) {
   const clampedProb = Math.max(0, Math.min(1, probability));
   const clampedThr = Math.max(0, Math.min(1, threshold));
-  const arcLength = Math.PI * 90;
-  const angle = Math.PI - Math.PI * clampedThr;
-  const x1 = 100 + 74 * Math.cos(angle);
-  const y1 = 100 - 74 * Math.sin(angle);
-  const x2 = 100 + 90 * Math.cos(angle);
-  const y2 = 100 - 90 * Math.sin(angle);
-  const strokeColor = atRisk ? "#b42318" : "#067647";
 
   return (
-    <svg
-      viewBox="0 0 200 112"
-      role="img"
-      aria-label={`Probabilidad de renuncia ${formatPercent1(clampedProb)}; umbral ${formatPercent1(clampedThr)}`}
-      className="h-auto w-44 shrink-0"
-    >
-      <path
-        d="M10 100 A90 90 0 0 1 190 100"
-        fill="none"
-        stroke="#e4e2dc"
-        strokeWidth="16"
-      />
-      <path
-        d="M10 100 A90 90 0 0 1 190 100"
-        fill="none"
-        stroke={strokeColor}
-        strokeWidth="16"
-        strokeDasharray={`${arcLength * clampedProb} ${arcLength}`}
-      />
-      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#101828" strokeWidth="2.5" />
-    </svg>
+    <div className="space-y-2">
+      <div
+        role="img"
+        aria-label={`Probabilidad de renuncia ${formatPercent1(clampedProb)}; umbral ${formatPercent1(clampedThr)}`}
+        className="relative h-2.5 w-full rounded-full bg-line"
+      >
+        <div
+          className={[
+            "h-full rounded-full transition-all",
+            atRisk ? "bg-risk-high" : "bg-risk-low",
+          ].join(" ")}
+          style={{ width: `${clampedProb * 100}%` }}
+        />
+        <span
+          aria-hidden="true"
+          className="absolute -bottom-1.5 -top-1.5 w-0.5 rounded-full bg-ink"
+          style={{ left: `${clampedThr * 100}%` }}
+        />
+      </div>
+      <div
+        aria-hidden="true"
+        className="flex items-center justify-between text-[11px] tabular-nums text-muted"
+      >
+        <span>0 %</span>
+        <span>50 %</span>
+        <span>100 %</span>
+      </div>
+    </div>
   );
 }
 
@@ -174,14 +217,14 @@ function ShapTooltip({ active, payload }: ShapTooltipProps) {
   }
 
   return (
-    <div className="rounded-lg border border-line bg-surface p-3 text-xs shadow-md">
+    <div className="rounded-control border border-line bg-surface px-3 py-2.5 text-xs">
       <p className="font-semibold text-ink">{datum.factor}</p>
       <p className="mt-1 text-muted">
         Valor actual: <span className="font-medium text-ink">{datum.valorTexto}</span>
       </p>
       <p
         className={[
-          "mt-1 font-semibold",
+          "mt-1 font-semibold tabular-nums",
           datum.neutro
             ? "text-muted"
             : datum.aumenta
@@ -516,340 +559,377 @@ export function EmployeeDetailPage() {
       });
   }, [riskDetail]);
 
-  const maxAbsImpact = useMemo(() => {
+  const shapAxis = useMemo(() => {
     const maxVal = shapChartData.reduce(
       (acc, item) => Math.max(acc, Math.abs(item.impactoPuntos)),
       0,
     );
-    return Math.max(5, Math.ceil(maxVal + 2));
+    return buildSymmetricShapAxis(maxVal);
   }, [shapChartData]);
+
+  const factorLabelByVariable = useMemo(() => {
+    const labels = new Map<string, string>();
+    if (!riskDetail) {
+      return labels;
+    }
+    for (const item of riskDetail.factors) {
+      const normalizedVariable = item.variable.trim().toLowerCase();
+      const label = item.factor.trim();
+      if (
+        !normalizedVariable ||
+        SENSITIVE_VARIABLES.has(normalizedVariable) ||
+        !label
+      ) {
+        continue;
+      }
+      labels.set(normalizedVariable, label);
+    }
+    return labels;
+  }, [riskDetail]);
+
+  function resolveActionFactorLabel(rawFactor: string): string {
+    return resolveFactorLabel(rawFactor, factorLabelByVariable);
+  }
 
   const backToListPath =
     datasetId !== null ? `/datasets/${datasetId}/employees` : "/datasets";
+  const formattedModelVersion = riskDetail
+    ? riskDetail.model_version.startsWith("v")
+      ? riskDetail.model_version
+      : `v${riskDetail.model_version}`
+    : null;
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link
-          to={backToListPath}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:text-brand-hover hover:underline"
-        >
-          <span aria-hidden="true">←</span>
-          Volver a la lista de empleados
-        </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h2 className="text-2xl font-semibold text-ink">
-            {employeeId !== null ? `Colaborador EMP-${employeeId}` : "Detalle del colaborador"}
-          </h2>
-          {riskDetail && (
-            <span
-              className={[
-                "inline-block rounded-full px-3 py-1 text-xs font-semibold",
-                riskDetail.at_risk
-                  ? "bg-risk-high-soft text-risk-high"
-                  : "bg-risk-low-soft text-risk-low",
-              ].join(" ")}
-            >
+      <PageHeader
+        backTo={backToListPath}
+        backLabel="Volver a la lista de empleados"
+        title={
+          employeeId !== null ? `Colaborador EMP-${employeeId}` : "Detalle del colaborador"
+        }
+        badge={
+          riskDetail ? (
+            <Badge variant={riskDetail.at_risk ? "alto" : "bajo"}>
               {riskDetail.at_risk ? "Riesgo elevado" : "Riesgo bajo"}
-            </span>
-          )}
-        </div>
-        {datasetId !== null && (
-          <p className="mt-1 text-sm text-muted">
-            Carga #{datasetId}
-            {riskDetail
-              ? ` · Modelo ${
-                  riskDetail.model_version.startsWith("v")
-                    ? riskDetail.model_version
-                    : `v${riskDetail.model_version}`
-                }`
-              : ""}
-          </p>
-        )}
-      </div>
+            </Badge>
+          ) : undefined
+        }
+        description={
+          datasetId !== null
+            ? `Carga #${datasetId}${
+                formattedModelVersion ? ` · Modelo ${formattedModelVersion}` : ""
+              }`
+            : undefined
+        }
+      />
 
       {/* Carga de riesgo */}
       {riskLoading && (
-        <div
+        <Card
           role="status"
           aria-live="polite"
-          className="flex items-center gap-3 rounded-card border border-line bg-surface px-5 py-6 text-sm text-muted shadow-sm"
+          className="flex items-center gap-3 text-sm text-muted"
         >
-          <span
-            aria-hidden="true"
-            className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent"
-          />
+          <Spinner size="sm" className="text-brand" />
           Cargando análisis de riesgo y factores explicativos…
-        </div>
+        </Card>
       )}
 
       {/* Error de riesgo */}
       {!riskLoading && riskError && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-risk-high/30 bg-risk-high-soft px-5 py-4 text-sm text-risk-high"
+        <Alert
+          variant="error"
+          actions={
+            paramsValid ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void loadRisk(employeeId, datasetId)}
+              >
+                Reintentar
+              </Button>
+            ) : undefined
+          }
         >
-          <span className="font-medium">{riskError}</span>
-          {paramsValid && (
-            <button
-              type="button"
-              onClick={() => void loadRisk(employeeId, datasetId)}
-              className="rounded-lg bg-surface px-3 py-1.5 text-xs font-semibold text-risk-high ring-1 ring-risk-high/30 hover:bg-canvas"
-            >
-              Reintentar
-            </button>
-          )}
-        </div>
+          {riskError}
+        </Alert>
       )}
 
       {/* Detalle de riesgo + gráfico SHAP */}
       {!riskLoading && !riskError && riskDetail && (
         <>
-          <div className="grid gap-6 lg:grid-cols-5">
-            {/* Tarjeta resumen de probabilidad y umbral */}
-            <section
-              aria-labelledby="risk-summary-heading"
-              className="rounded-card border border-line bg-surface p-6 shadow-sm lg:col-span-2"
-            >
-              <h3 id="risk-summary-heading" className="text-lg font-semibold text-ink">
-                Evaluación de riesgo
-              </h3>
-
-              <div className="mt-4 flex flex-wrap items-center gap-5">
-                <RiskGauge
-                  probability={riskDetail.probability}
-                  threshold={riskDetail.threshold}
-                  atRisk={riskDetail.at_risk}
-                />
-                <div>
-                  <p className="text-3xl font-semibold tabular-nums text-ink">
-                    {formatPercent1(riskDetail.probability)}
-                  </p>
-                  <p className="text-xs text-muted">Probabilidad estimada de renuncia</p>
-                </div>
-              </div>
-
-              <dl className="mt-5 grid grid-cols-2 gap-3 rounded-lg border border-line bg-canvas p-3.5 text-sm">
-                <div>
-                  <dt className="text-xs text-muted">Umbral de alerta</dt>
-                  <dd className="mt-0.5 font-semibold tabular-nums text-ink">
-                    {formatPercent1(riskDetail.threshold)}{" "}
-                    <span className="text-xs font-normal text-muted">
-                      ({riskDetail.threshold.toFixed(2)})
-                    </span>
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted">Estado</dt>
-                  <dd
-                    className={[
-                      "mt-0.5 font-semibold",
-                      riskDetail.at_risk ? "text-risk-high" : "text-risk-low",
-                    ].join(" ")}
-                  >
-                    {riskDetail.at_risk ? "Riesgo elevado" : "Riesgo bajo"}
-                  </dd>
-                </div>
-              </dl>
-
-              <p className="mt-4 text-xs text-muted">
-                La línea oscura sobre el arco marca el umbral de riesgo. Esta estimación es
-                estadística y sirve como apoyo para la decisión de RR. HH.
+          {/* Tira de tarjetas planas estilo Home */}
+          <div
+            aria-label="Indicadores del colaborador"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            <Card as="article" padding="md" className="flex flex-col justify-between">
+              <p className="text-label text-muted">Probabilidad estimada de renuncia</p>
+              <p
+                className={[
+                  "mt-2 font-sans text-3xl font-semibold tracking-tight tabular-nums",
+                  riskDetail.at_risk ? "text-risk-high" : "text-ink",
+                ].join(" ")}
+              >
+                {formatPercent1(riskDetail.probability)}
               </p>
-            </section>
+              <p className="mt-1.5 text-xs text-muted">Estimación individual del modelo</p>
+            </Card>
 
-            {/* Tarjeta SHAP con Recharts */}
-            <section
-              aria-labelledby="shap-factors-heading"
-              className="rounded-card border border-line bg-surface p-6 shadow-sm lg:col-span-3"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 id="shap-factors-heading" className="text-lg font-semibold text-ink">
-                    Factores principales (SHAP)
-                  </h3>
-                  <p className="text-xs text-muted">
-                    Contribución de los 5 factores más influyentes en puntos de probabilidad.
-                  </p>
-                </div>
+            <Card as="article" padding="md" className="flex flex-col justify-between">
+              <p className="text-label text-muted">Umbral de alerta</p>
+              <p className="mt-2 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
+                {formatPercent1(riskDetail.threshold)}
+              </p>
+              <p className="mt-1.5 text-xs tabular-nums text-muted">
+                Valor de corte: ({riskDetail.threshold.toFixed(2)})
+              </p>
+            </Card>
 
-                {/* Leyenda accesible (color + texto) */}
-                <div className="flex flex-wrap items-center gap-3 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-shap-pos">
-                    <span
-                      aria-hidden="true"
-                      className="inline-block h-2.5 w-2.5 rounded-sm bg-shap-pos"
-                    />
-                    + Aumenta el riesgo
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 font-medium text-shap-neg">
-                    <span
-                      aria-hidden="true"
-                      className="inline-block h-2.5 w-2.5 rounded-sm bg-shap-neg"
-                    />
-                    − Reduce el riesgo
-                  </span>
-                </div>
+            <Card as="article" padding="md" className="flex flex-col justify-between">
+              <p className="text-label text-muted">Estado</p>
+              <div className="mt-2 flex items-center">
+                <Badge variant={riskDetail.at_risk ? "alto" : "bajo"}>
+                  {riskDetail.at_risk ? "Riesgo elevado" : "Riesgo bajo"}
+                </Badge>
               </div>
+              <p className="mt-1.5 text-xs text-muted">
+                {riskDetail.at_risk
+                  ? "Igual o superior al umbral configurado"
+                  : "Por debajo del umbral configurado"}
+              </p>
+            </Card>
 
-              {shapChartData.length === 0 ? (
-                <p className="mt-6 rounded-lg border border-dashed border-line bg-canvas p-4 text-sm text-muted">
-                  No se encontraron factores explicativos para este colaborador.
-                </p>
-              ) : (
-                <>
-                  <div
-                    className="mt-4 h-64 w-full"
-                    role="img"
-                    aria-label="Gráfico de barras horizontales con el impacto SHAP de los 5 factores principales"
-                  >
-                    <ResponsiveContainer width="100%" height={256}>
-                      <BarChart
-                        data={shapChartData}
-                        layout="vertical"
-                        margin={{ top: 8, right: 24, left: 8, bottom: 8 }}
-                      >
-                        <CartesianGrid
-                          strokeDasharray="3 3"
-                          stroke="#e4e2dc"
-                          horizontal={false}
-                        />
-                        <XAxis
-                          type="number"
-                          domain={[-maxAbsImpact, maxAbsImpact]}
-                          tickFormatter={(value: number) =>
-                            `${value > 0 ? "+" : ""}${value.toFixed(0)}`
-                          }
-                          tick={{ fill: "#475467", fontSize: 12 }}
-                        />
-                        <YAxis
-                          type="category"
-                          dataKey="factor"
-                          width={165}
-                          tick={{ fill: "#101828", fontSize: 12 }}
-                        />
-                        <ReferenceLine x={0} stroke="#475467" strokeWidth={1.5} />
-                        <Tooltip content={<ShapTooltip />} />
-                        <Bar dataKey="impactoPuntos" radius={[4, 4, 4, 4]} barSize={20}>
-                          {shapChartData.map((entry) => (
-                            <Cell
-                              key={entry.variable}
-                              fill={
-                                entry.neutro
-                                  ? "#475467"
-                                  : entry.aumenta
-                                    ? "#c2410c"
-                                    : "#1d4f91"
-                              }
-                            />
-                          ))}
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-
-                  {/* Detalle textual accesible para no depender solo del color */}
-                  <ul
-                    aria-label="Detalle textual de factores SHAP"
-                    className="mt-4 divide-y divide-line rounded-lg border border-line bg-canvas/50"
-                  >
-                    {shapChartData.map((item) => (
-                      <li
-                        key={item.variable}
-                        className="flex flex-col gap-1.5 px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-ink">{item.factor}</span>
-                          <span className="text-muted">Valor: {item.valorTexto}</span>
-                          <span
-                            className={[
-                              "rounded-full px-2 py-0.5 text-[11px] font-semibold",
-                              item.actionable
-                                ? "bg-brand-soft text-brand"
-                                : "bg-surface text-muted border border-line",
-                            ].join(" ")}
-                          >
-                            {item.actionable ? "Accionable" : "Contexto"}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={[
-                              "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
-                              item.neutro
-                                ? "bg-surface text-muted"
-                                : item.aumenta
-                                  ? "bg-risk-high-soft text-shap-pos"
-                                  : "bg-brand-soft text-shap-neg",
-                            ].join(" ")}
-                          >
-                            {item.direccionTexto}
-                          </span>
-                          <span
-                            className={[
-                              "min-w-[68px] text-right font-semibold tabular-nums",
-                              item.neutro
-                                ? "text-muted"
-                                : item.aumenta
-                                  ? "text-shap-pos"
-                                  : "text-shap-neg",
-                            ].join(" ")}
-                          >
-                            {formatSignedPoints(item.impactoPuntos)}
-                          </span>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </section>
+            <Card as="article" padding="md" className="flex flex-col justify-between">
+              <p className="text-label text-muted">Versión del modelo</p>
+              <p className="mt-2 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
+                {formattedModelVersion}
+              </p>
+              <p className="mt-1.5 text-xs tabular-nums text-muted">
+                Carga #{riskDetail.dataset_id}
+              </p>
+            </Card>
           </div>
 
+          {/* Barra sobria de probabilidad frente al umbral */}
+          <Card as="section" padding="md" aria-labelledby="risk-summary-heading">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 id="risk-summary-heading" className="text-section-title text-ink">
+                Evaluación de riesgo
+              </h3>
+              <div className="flex flex-wrap items-center gap-4 text-xs text-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    className={[
+                      "inline-block h-2 w-4 rounded-full",
+                      riskDetail.at_risk ? "bg-risk-high" : "bg-risk-low",
+                    ].join(" ")}
+                  />
+                  Probabilidad estimada
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-3.5 w-0.5 rounded-full bg-ink"
+                  />
+                  Umbral de alerta
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <RiskProbabilityBar
+                probability={riskDetail.probability}
+                threshold={riskDetail.threshold}
+                atRisk={riskDetail.at_risk}
+              />
+            </div>
+
+            <p className="mt-3 border-t border-line pt-3 text-xs text-muted">
+              La marca oscura sobre la barra señala el umbral de riesgo. Esta estimación es
+              estadística y sirve como apoyo para la decisión de RR. HH.
+            </p>
+          </Card>
+
+          {/* Tarjeta SHAP con Recharts */}
+          <Card as="section" padding="md" aria-labelledby="shap-factors-heading">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 id="shap-factors-heading" className="text-section-title text-ink">
+                  Factores principales (SHAP)
+                </h3>
+                <p className="mt-0.5 text-xs text-muted">
+                  Contribución de los 5 factores más influyentes en puntos de probabilidad.
+                </p>
+              </div>
+
+              {/* Leyenda accesible (color + texto) */}
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-medium text-shap-pos">
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-2.5 w-2.5 rounded-[2px] bg-shap-pos"
+                  />
+                  + Aumenta el riesgo
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-medium text-shap-neg">
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-2.5 w-2.5 rounded-[2px] bg-shap-neg"
+                  />
+                  − Reduce el riesgo
+                </span>
+              </div>
+            </div>
+
+            {shapChartData.length === 0 ? (
+              <p className="mt-5 rounded-control border border-dashed border-line bg-canvas p-4 text-sm text-muted">
+                No se encontraron factores explicativos para este colaborador.
+              </p>
+            ) : (
+              <>
+                <div
+                  className="mt-5 h-64 w-full"
+                  role="img"
+                  aria-label="Gráfico de barras horizontales con el impacto SHAP de los 5 factores principales"
+                >
+                  <ResponsiveContainer width="100%" height={256}>
+                    <BarChart
+                      data={shapChartData}
+                      layout="vertical"
+                      margin={{ top: 8, right: 24, left: 8, bottom: 8 }}
+                    >
+                      <CartesianGrid
+                        strokeDasharray="2 3"
+                        stroke="#e4e2dc"
+                        strokeOpacity={0.75}
+                        horizontal={false}
+                      />
+                      <XAxis
+                        type="number"
+                        domain={shapAxis.domain}
+                        ticks={shapAxis.ticks}
+                        tickFormatter={(value: number) =>
+                          `${value > 0 ? "+" : ""}${value.toFixed(0)}`
+                        }
+                        axisLine={CHART_AXIS_LINE}
+                        tickLine={false}
+                        tick={CHART_AXIS_TICK}
+                      />
+                      <YAxis
+                        type="category"
+                        dataKey="factor"
+                        width={170}
+                        axisLine={false}
+                        tickLine={false}
+                        tick={CHART_AXIS_TICK}
+                      />
+                      <ReferenceLine x={0} stroke="#475467" strokeWidth={1.5} />
+                      <Tooltip
+                        cursor={{ fill: "#f0f4fa", opacity: 0.7 }}
+                        content={<ShapTooltip />}
+                      />
+                      <Bar dataKey="impactoPuntos" radius={[3, 3, 3, 3]} barSize={20}>
+                        {shapChartData.map((entry) => (
+                          <Cell
+                            key={entry.variable}
+                            fill={
+                              entry.neutro
+                                ? "#475467"
+                                : entry.aumenta
+                                  ? "#c2410c"
+                                  : "#1d4f91"
+                            }
+                          />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+
+                {/* Detalle textual accesible para no depender solo del color */}
+                <ul
+                  aria-label="Detalle textual de factores SHAP"
+                  className="mt-4 divide-y divide-line rounded-control border border-line bg-canvas/50"
+                >
+                  {shapChartData.map((item) => (
+                    <li
+                      key={item.variable}
+                      className="flex flex-col gap-2 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-ink">{item.factor}</span>
+                        <span className="text-muted">Valor: {item.valorTexto}</span>
+                        <Badge variant={item.actionable ? "marca" : "neutro"}>
+                          {item.actionable ? "Accionable" : "Contexto"}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={[
+                            "inline-flex items-center whitespace-nowrap rounded-badge border px-2 py-0.5 text-xs font-medium leading-5",
+                            item.neutro
+                              ? "border-line bg-surface text-muted"
+                              : item.aumenta
+                                ? "border-shap-pos/25 bg-risk-high-soft text-shap-pos"
+                                : "border-shap-neg/25 bg-brand-soft text-shap-neg",
+                          ].join(" ")}
+                        >
+                          {item.direccionTexto}
+                        </span>
+                        <span
+                          className={[
+                            "min-w-[68px] text-right font-semibold tabular-nums",
+                            item.neutro
+                              ? "text-muted"
+                              : item.aumenta
+                                ? "text-shap-pos"
+                                : "text-shap-neg",
+                          ].join(" ")}
+                        >
+                          {formatSignedPoints(item.impactoPuntos)}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </Card>
+
           {/* Sección Plan de retención */}
-          <section
-            aria-labelledby="retention-plan-heading"
-            className="rounded-card border border-line bg-surface p-6 shadow-sm"
-          >
+          <Card as="section" padding="md" aria-labelledby="retention-plan-heading">
             <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h3 id="retention-plan-heading" className="text-lg font-semibold text-ink">
+                <h3 id="retention-plan-heading" className="text-section-title text-ink">
                   Plan de retención
                 </h3>
-                <p className="text-sm text-muted">
+                <p className="mt-0.5 text-sm text-muted">
                   Recomendaciones sugeridas con IA a partir de los factores accionables del
                   colaborador.
                 </p>
               </div>
 
               {riskDetail.at_risk && (
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
+                  size="md"
+                  loading={generating}
                   onClick={() => void handleGeneratePlan()}
-                  disabled={generating}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
+                  className="shrink-0"
                 >
-                  {generating ? (
-                    <>
-                      <span
-                        aria-hidden="true"
-                        className="h-4 w-4 animate-spin rounded-full border-2 border-brand-ink border-t-transparent"
-                      />
-                      Generando plan…
-                    </>
-                  ) : (
-                    "Generar plan"
-                  )}
-                </button>
+                  {generating ? "Generando plan…" : "Generar plan"}
+                </Button>
               )}
             </div>
 
             {!riskDetail.at_risk && (
-              <div className="mt-4 rounded-lg border border-risk-low/30 bg-risk-low-soft/60 px-4 py-3 text-sm text-ink">
+              <Alert variant="info" role="note" className="mt-4">
                 La probabilidad estimada está por debajo del umbral de riesgo (
                 {formatPercent1(riskDetail.threshold)}), por lo que no se requiere generar un
                 nuevo plan de retención.
-              </div>
+              </Alert>
             )}
 
             {/* Indicador de espera para llamada al LLM (hasta 1 minuto) */}
@@ -857,33 +937,23 @@ export function EmployeeDetailPage() {
               <div
                 role="status"
                 aria-live="polite"
-                className="mt-4 flex items-center gap-3 rounded-lg border border-brand/30 bg-brand-soft/70 px-4 py-3.5 text-sm font-medium text-brand"
+                className="mt-4 flex items-center gap-3 rounded-control border border-brand/20 bg-brand-soft px-4 py-3 text-sm font-medium text-brand"
               >
-                <span
-                  aria-hidden="true"
-                  className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-brand border-t-transparent"
-                />
+                <Spinner size="sm" className="text-brand" />
                 <span>Generando plan, puede tardar hasta un minuto</span>
               </div>
             )}
 
             {generateSuccess && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="mt-4 rounded-lg border border-risk-low/30 bg-risk-low-soft/70 px-4 py-3 text-sm font-medium text-risk-low"
-              >
+              <Alert variant="success" className="mt-4">
                 {generateSuccess}
-              </div>
+              </Alert>
             )}
 
             {generateError && (
-              <div
-                role="alert"
-                className="mt-4 rounded-lg border border-risk-high/30 bg-risk-high-soft px-4 py-3.5 text-sm font-medium text-risk-high"
-              >
+              <Alert variant="error" className="mt-4">
                 {generateError}
-              </div>
+              </Alert>
             )}
 
             {/* Historial de planes generados */}
@@ -898,45 +968,50 @@ export function EmployeeDetailPage() {
                 <div
                   role="status"
                   aria-live="polite"
-                  className="mt-3 flex items-center gap-3 rounded-lg border border-line bg-canvas px-4 py-5 text-sm text-muted"
+                  className="mt-3 flex items-center gap-3 rounded-control border border-line bg-canvas px-4 py-5 text-sm text-muted"
                 >
-                  <span
-                    aria-hidden="true"
-                    className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent"
-                  />
+                  <Spinner size="sm" className="text-brand" />
                   Cargando planes anteriores…
                 </div>
               )}
 
               {!recsLoading && recsError && (
-                <div
-                  role="alert"
-                  className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-risk-high/30 bg-risk-high-soft px-4 py-3.5 text-sm text-risk-high"
+                <Alert
+                  variant="error"
+                  className="mt-3"
+                  actions={
+                    paramsValid ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void loadRecommendations(employeeId, datasetId)}
+                      >
+                        Reintentar
+                      </Button>
+                    ) : undefined
+                  }
                 >
-                  <span className="font-medium">{recsError}</span>
-                  {paramsValid && (
-                    <button
-                      type="button"
-                      onClick={() => void loadRecommendations(employeeId, datasetId)}
-                      className="rounded-lg bg-surface px-3 py-1.5 text-xs font-semibold text-risk-high ring-1 ring-risk-high/30 hover:bg-canvas"
-                    >
-                      Reintentar
-                    </button>
-                  )}
-                </div>
+                  {recsError}
+                </Alert>
               )}
 
               {!recsLoading && !recsError && recommendations.length === 0 && (
-                <div className="mt-3 rounded-lg border border-dashed border-line bg-canvas px-4 py-6 text-center">
-                  <p className="text-sm font-semibold text-ink">
-                    Aún no hay planes de retención registrados
-                  </p>
-                  <p className="mt-1 text-xs text-muted">
-                    {riskDetail.at_risk
+                <EmptyState
+                  icon={
+                    <ClipboardList
+                      aria-hidden="true"
+                      strokeWidth={1.5}
+                      className="h-5 w-5"
+                    />
+                  }
+                  title="Aún no hay planes de retención registrados"
+                  description={
+                    riskDetail.at_risk
                       ? 'Usa el botón "Generar plan" para crear una propuesta basada en los factores accionables.'
-                      : "Este colaborador no cuenta con planes previos en esta carga."}
-                  </p>
-                </div>
+                      : "Este colaborador no cuenta con planes previos en esta carga."
+                  }
+                  className="mt-4"
+                />
               )}
 
               {!recsLoading && !recsError && recommendations.length > 0 && (
@@ -952,70 +1027,55 @@ export function EmployeeDetailPage() {
                     const commentInputId = `rec-comment-${rec.id}`;
 
                     return (
-                      <article
+                      <Card
+                        as="article"
+                        padding="md"
                         key={rec.id}
                         aria-label={`Plan de retención #${rec.id}`}
-                        className="rounded-card border border-line border-l-4 border-l-brand bg-canvas/40 p-5"
+                        className="border-l-4 border-l-brand bg-canvas/35"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className={[
-                                "inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold",
-                                meta.badgeClass,
-                              ].join(" ")}
-                            >
-                              {meta.label}
-                            </span>
-                            <span
-                              className={[
-                                "inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold",
-                                rec.nivel_riesgo === "alto"
-                                  ? "bg-risk-high-soft text-risk-high"
-                                  : "bg-risk-mid-soft text-risk-mid",
-                              ].join(" ")}
+                            <Badge variant={meta.variant}>{meta.label}</Badge>
+                            <Badge
+                              variant={rec.nivel_riesgo === "alto" ? "alto" : "medio"}
                             >
                               Riesgo {rec.nivel_riesgo}
-                            </span>
+                            </Badge>
                           </div>
-                          <p className="text-xs text-muted">
+                          <p className="text-xs tabular-nums text-muted">
                             Generado el {formatDateTime(rec.created_at)}
                           </p>
                         </div>
 
                         {/* Resumen */}
-                        <p className="mt-3 text-sm leading-relaxed text-ink">{rec.resumen}</p>
+                        <p className="mt-3 text-sm leading-relaxed text-ink">
+                          {rec.resumen}
+                        </p>
 
                         {/* Acciones sugeridas */}
                         {rec.acciones.length > 0 && (
-                          <div className="mt-4 space-y-3">
-                            <h5 className="text-xs font-medium text-muted">
-                              Acciones sugeridas
-                            </h5>
+                          <div className="mt-4 space-y-2.5">
+                            <h5 className="text-label text-muted">Acciones sugeridas</h5>
                             <ul className="space-y-2.5">
                               {rec.acciones.map((action, index) => (
                                 <li
                                   key={`${rec.id}-${action.factor}-${index}`}
-                                  className="rounded-lg border border-line bg-surface p-3.5"
+                                  className="rounded-control border border-line bg-surface p-4"
                                 >
                                   <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-sm font-semibold text-ink">
-                                      {action.factor}
+                                      {resolveActionFactorLabel(action.factor)}
                                     </span>
-                                    <span
-                                      className={[
-                                        "rounded-full px-2 py-0.5 text-xs font-semibold",
-                                        priorityBadgeClass(action.prioridad),
-                                      ].join(" ")}
-                                    >
+                                    <Badge variant={priorityBadgeVariant(action.prioridad)}>
                                       Prioridad {action.prioridad}
-                                    </span>
-                                    <span className="text-xs text-muted">
+                                    </Badge>
+                                    <span className="text-xs font-medium text-muted">
                                       Plazo: {action.plazo}
                                     </span>
                                   </div>
                                   <p className="mt-1.5 text-sm text-ink">{action.accion}</p>
-                                  <p className="mt-1 text-xs text-muted">
+                                  <p className="mt-1 text-xs leading-relaxed text-muted">
                                     {action.justificacion}
                                   </p>
                                 </li>
@@ -1026,19 +1086,23 @@ export function EmployeeDetailPage() {
 
                         {/* Advertencias */}
                         {rec.advertencias.length > 0 && (
-                          <div className="mt-4 rounded-lg border border-line bg-surface/80 p-3">
-                            <p className="text-xs font-semibold text-muted">Advertencias</p>
-                            <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-muted">
+                          <Alert
+                            variant="info"
+                            role="note"
+                            title="Advertencias"
+                            className="mt-4"
+                          >
+                            <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-ink">
                               {rec.advertencias.map((warning, idx) => (
                                 <li key={`${rec.id}-warn-${idx}`}>{warning}</li>
                               ))}
                             </ul>
-                          </div>
+                          </Alert>
                         )}
 
                         {/* Comentario guardado (si existe) */}
                         {rec.comment && (
-                          <div className="mt-3 rounded-lg border border-brand/20 bg-brand-soft/40 px-3.5 py-2.5 text-xs text-ink">
+                          <div className="mt-3 rounded-control border border-brand/20 bg-brand-soft/45 px-3.5 py-2.5 text-xs text-ink">
                             <span className="font-semibold text-brand">
                               Comentario registrado:{" "}
                             </span>
@@ -1050,7 +1114,7 @@ export function EmployeeDetailPage() {
                         <div className="mt-4 border-t border-line pt-4">
                           <label
                             htmlFor={commentInputId}
-                            className="block text-xs font-semibold text-ink"
+                            className="block text-label text-ink"
                           >
                             Comentario opcional (máximo {MAX_COMMENT_LENGTH} caracteres)
                           </label>
@@ -1063,14 +1127,14 @@ export function EmployeeDetailPage() {
                               handleCommentChange(rec.id, event.target.value)
                             }
                             placeholder="Anota observaciones sobre la aplicación o descarte del plan…"
-                            className="mt-1.5 block w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/70 disabled:cursor-not-allowed disabled:opacity-60"
+                            className="mt-1.5 block w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
                           />
-                          <div className="mt-1 flex items-center justify-between gap-2 text-xs">
+                          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                             <span
                               className={
                                 trimmedLen > MAX_COMMENT_LENGTH
-                                  ? "font-semibold text-risk-high"
-                                  : "text-muted"
+                                  ? "font-semibold tabular-nums text-risk-high"
+                                  : "tabular-nums text-muted"
                               }
                             >
                               {trimmedLen} / {MAX_COMMENT_LENGTH} caracteres
@@ -1081,61 +1145,51 @@ export function EmployeeDetailPage() {
                           </div>
 
                           {commentValidationError && (
-                            <p
-                              role="alert"
-                              className="mt-2 rounded-lg border border-risk-high/30 bg-risk-high-soft px-3 py-2 text-xs font-medium text-risk-high"
-                            >
+                            <Alert variant="error" className="mt-2.5 py-2 text-xs">
                               {commentValidationError}
-                            </p>
+                            </Alert>
                           )}
 
                           {patchError && (
-                            <p
-                              role="alert"
-                              className="mt-2 rounded-lg border border-risk-high/30 bg-risk-high-soft px-3 py-2 text-xs font-medium text-risk-high"
-                            >
+                            <Alert variant="error" className="mt-2.5 py-2 text-xs">
                               {patchError}
-                            </p>
+                            </Alert>
                           )}
 
                           {patchSuccessMsg && (
-                            <p
-                              role="status"
-                              aria-live="polite"
-                              className="mt-2 rounded-lg border border-risk-low/30 bg-risk-low-soft/70 px-3 py-2 text-xs font-medium text-risk-low"
-                            >
+                            <Alert variant="success" className="mt-2.5 py-2 text-xs">
                               {patchSuccessMsg}
-                            </p>
+                            </Alert>
                           )}
 
                           <div className="mt-3 flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={isUpdating}
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              loading={isUpdating}
                               onClick={() => void handleUpdateRecommendation(rec, "aplicado")}
-                              className="inline-flex items-center justify-center rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-brand-ink transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
                             >
                               {isUpdating ? "Guardando…" : "Marcar como aplicado"}
-                            </button>
-                            <button
-                              type="button"
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
                               disabled={isUpdating}
                               onClick={() =>
                                 void handleUpdateRecommendation(rec, "descartado")
                               }
-                              className="inline-flex items-center justify-center rounded-lg border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60"
                             >
                               Descartar
-                            </button>
+                            </Button>
                           </div>
                         </div>
-                      </article>
+                      </Card>
                     );
                   })}
                 </div>
               )}
             </div>
-          </section>
+          </Card>
         </>
       )}
     </div>

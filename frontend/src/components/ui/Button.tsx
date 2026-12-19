@@ -7,9 +7,16 @@ import { Spinner } from "./Spinner";
  * - outline: acción secundaria destacada con borde y texto en azul marino de marca.
  * - secondary: acción secundaria plana con borde neutro fino.
  * - ghost: acción discreta sin borde ni fondo inicial.
+ * - link: acción textual clicable en azul marino de marca (ideal para tablas).
  * - danger: acción destructiva o de confirmación crítica en rojo ladrillo.
  */
-export type ButtonVariant = "primary" | "outline" | "secondary" | "ghost" | "danger";
+export type ButtonVariant =
+  | "primary"
+  | "outline"
+  | "secondary"
+  | "ghost"
+  | "link"
+  | "danger";
 
 /** Tamaños disponibles: sm (compacto) y md (estándar). */
 export type ButtonSize = "sm" | "md";
@@ -29,6 +36,8 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     "border border-line bg-surface text-ink hover:border-brand/40 hover:bg-canvas",
   ghost:
     "border border-transparent bg-transparent text-ink hover:bg-canvas",
+  link:
+    "border border-transparent bg-transparent text-brand underline-offset-4 hover:bg-brand-soft/75 hover:text-brand-hover hover:underline",
   danger:
     "border border-transparent bg-risk-high text-white hover:bg-[#911c14]",
 };

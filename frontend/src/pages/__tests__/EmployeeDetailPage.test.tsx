@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -377,5 +377,105 @@ describe("EmployeeDetailPage", () => {
     expect(riskSignal?.aborted).toBe(true);
     expect(recsSignal?.aborted).toBe(true);
     expect(errSpy).not.toHaveBeenCalled();
+  });
+
+  it("muestra la etiqueta en español del factor SHAP en las acciones del plan y usa el código técnico como respaldo si no existe", async () => {
+    const recommendationWithMappedAndFallback: RecommendationResponse = {
+      ...SAMPLE_RECOMMENDATION,
+      acciones: [
+        {
+          factor: "OverTime",
+          accion: "Revisar la carga de trabajo y reducir las horas extra.",
+          prioridad: "alta",
+          plazo: "30 dias",
+          justificacion: "Las horas extra son el principal factor de riesgo.",
+        },
+        {
+          factor: "YearsWithCurrManager",
+          accion: "Programar reuniones periódicas de seguimiento con la jefatura.",
+          prioridad: "media",
+          plazo: "60 dias",
+          justificacion: "Fortalece la alineación con el líder directo.",
+        },
+      ],
+    };
+
+    vi.spyOn(api, "getEmployeeRisk").mockResolvedValueOnce(SAMPLE_RISK_DETAIL);
+    vi.spyOn(api, "listRecommendations").mockResolvedValueOnce([
+      recommendationWithMappedAndFallback,
+    ]);
+
+    renderEmployeeDetailPage();
+
+    const planArticle = await screen.findByRole("article", {
+      name: "Plan de retención #33",
+    });
+
+    expect(within(planArticle).getByText("Horas extra")).toBeInTheDocument();
+    expect(within(planArticle).queryByText("OverTime")).not.toBeInTheDocument();
+    expect(within(planArticle).getByText("YearsWithCurrManager")).toBeInTheDocument();
+  });
+
+  it("resuelve el factor del plan en orden: SHAP del empleado, diccionario de accionables y código técnico", async () => {
+    const riskWithCustomShapLabel: EmployeeRiskDetailResponse = {
+      ...SAMPLE_RISK_DETAIL,
+      factors: [
+        {
+          factor: "Horas extra (etiqueta SHAP)",
+          variable: "OverTime",
+          valor: "Yes",
+          impacto: 0.1432,
+          direccion: "aumenta el riesgo",
+          actionable: true,
+        },
+      ],
+    };
+
+    const recommendationWithPriorityCases: RecommendationResponse = {
+      ...SAMPLE_RECOMMENDATION,
+      acciones: [
+        {
+          factor: "OverTime",
+          accion: "Redistribuir turnos y limitar horas extra.",
+          prioridad: "alta",
+          plazo: "30 dias",
+          justificacion: "Principal impulsor en SHAP.",
+        },
+        {
+          factor: "WorkLifeBalance",
+          accion: "Revisar flexibilidad horaria con la jefatura.",
+          prioridad: "media",
+          plazo: "60 dias",
+          justificacion: "Variable accionable ausente en el top SHAP.",
+        },
+        {
+          factor: "CustomUnknownCode",
+          accion: "Dar seguimiento cualitativo en reunión uno a uno.",
+          prioridad: "baja",
+          plazo: "90 dias",
+          justificacion: "Código técnico sin traducción registrada.",
+        },
+      ],
+    };
+
+    vi.spyOn(api, "getEmployeeRisk").mockResolvedValueOnce(riskWithCustomShapLabel);
+    vi.spyOn(api, "listRecommendations").mockResolvedValueOnce([
+      recommendationWithPriorityCases,
+    ]);
+
+    renderEmployeeDetailPage();
+
+    const planArticle = await screen.findByRole("article", {
+      name: "Plan de retención #33",
+    });
+
+    // 1) Etiqueta SHAP del empleado por encima del diccionario
+    expect(within(planArticle).getByText("Horas extra (etiqueta SHAP)")).toBeInTheDocument();
+    expect(within(planArticle).queryByText("OverTime")).not.toBeInTheDocument();
+    // 2) Diccionario cuando la variable accionable no está en los factores SHAP
+    expect(within(planArticle).getByText("Equilibrio vida-trabajo")).toBeInTheDocument();
+    expect(within(planArticle).queryByText("WorkLifeBalance")).not.toBeInTheDocument();
+    // 3) Código técnico como último respaldo
+    expect(within(planArticle).getByText("CustomUnknownCode")).toBeInTheDocument();
   });
 });
