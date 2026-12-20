@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
-import { ClipboardList } from "lucide-react";
+import { Check, ClipboardList, Copy, Printer } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -20,7 +20,6 @@ import {
   type RecommendationPriority,
   type RecommendationResponse,
   type RecommendationStatus,
-  type RiskFactor,
 } from "../api";
 import {
   Alert,
@@ -32,8 +31,9 @@ import {
   Spinner,
   type BadgeVariant,
 } from "../components/ui";
-import { resolveFactorLabel } from "../utils/factorLabels";
+import { formatFactorValue, resolveFactorLabel } from "../utils/factorLabels";
 import { formatDateTime, formatPercent1 } from "../utils/format";
+import { truncateAxisLabel, useIsCompactScreen } from "../utils/useIsCompactScreen";
 
 const MAX_SHAP_FACTORS = 5;
 const MAX_COMMENT_LENGTH = 1000;
@@ -65,14 +65,43 @@ function parsePositiveIntParam(raw: string | undefined): number | null {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-function formatFactorValue(value: RiskFactor["valor"]): string {
-  if (value === null) {
-    return "Sin dato";
+function buildPlanPlainText(
+  rec: RecommendationResponse,
+  employeeId: number,
+  resolveLabel: (rawFactor: string) => string,
+): string {
+  const lines: string[] = [
+    `Plan de retención #${rec.id} — Colaborador EMP-${employeeId}`,
+    `Estado: ${statusMeta(rec.status).label} | Nivel de riesgo: ${rec.nivel_riesgo} | Fecha: ${formatDateTime(rec.created_at)}`,
+    "",
+    "Resumen:",
+    rec.resumen,
+  ];
+
+  if (rec.acciones.length > 0) {
+    lines.push("", "Acciones sugeridas:");
+    rec.acciones.forEach((action, idx) => {
+      lines.push(
+        `${idx + 1}. ${resolveLabel(action.factor)} [Prioridad ${action.prioridad} · Plazo: ${action.plazo}]`,
+      );
+      lines.push(`   Acción: ${action.accion}`);
+      lines.push(`   Justificación: ${action.justificacion}`);
+    });
   }
-  if (typeof value === "boolean") {
-    return value ? "Sí" : "No";
+
+  if (rec.advertencias.length > 0) {
+    lines.push("", "Advertencias:");
+    rec.advertencias.forEach((warning) => {
+      lines.push(`- ${warning}`);
+    });
   }
-  return String(value);
+
+  if (rec.comment) {
+    lines.push("", `Comentario registrado: ${rec.comment}`);
+  }
+
+  lines.push("", `Trazabilidad: ${rec.llm_model} · ${rec.prompt_version}`);
+  return lines.join("\n");
 }
 
 function formatSignedPoints(points: number): string {
@@ -287,18 +316,23 @@ export function EmployeeDetailPage() {
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [generateSuccess, setGenerateSuccess] = useState<string | null>(null);
 
-  // Estado por recomendación para PATCH (comentario y estado)
+  // Estado por recomendación para PATCH (comentario y estado) y copia al portapapeles
   const [commentDrafts, setCommentDrafts] = useState<Record<number, string>>({});
   const [commentErrors, setCommentErrors] = useState<Record<number, string>>({});
   const [updatingIds, setUpdatingIds] = useState<Record<number, boolean>>({});
   const [updateErrors, setUpdateErrors] = useState<Record<number, string>>({});
   const [updateSuccess, setUpdateSuccess] = useState<Record<number, string>>({});
+  const [copiedPlanId, setCopiedPlanId] = useState<number | null>(null);
+  const [copyErrorPlanId, setCopyErrorPlanId] = useState<number | null>(null);
+
+  const isCompact = useIsCompactScreen();
 
   // Controladores para cancelar peticiones al desmontar o recargar
   const riskAbortRef = useRef<AbortController | null>(null);
   const recsAbortRef = useRef<AbortController | null>(null);
   const generateAbortRef = useRef<AbortController | null>(null);
   const patchAbortsRef = useRef<Map<number, AbortController>>(new Map());
+  const copyTimerRef = useRef<number | null>(null);
 
   const loadRisk = useCallback(async (empId: number, dsId: number) => {
     riskAbortRef.current?.abort();
@@ -401,8 +435,36 @@ export function EmployeeDetailPage() {
         controller.abort();
       }
       patchAborts.clear();
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
     };
   }, [paramsValid, employeeId, datasetId, loadRisk, loadRecommendations]);
+
+  async function handleCopyPlan(rec: RecommendationResponse) {
+    if (employeeId === null) {
+      return;
+    }
+    setCopyErrorPlanId(null);
+
+    const text = buildPlanPlainText(rec, employeeId, resolveActionFactorLabel);
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Clipboard unavailable");
+      }
+      await navigator.clipboard.writeText(text);
+      setCopiedPlanId(rec.id);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedPlanId((current) => (current === rec.id ? null : current));
+      }, 2500);
+    } catch {
+      setCopyErrorPlanId(rec.id);
+    }
+  }
 
   async function handleGeneratePlan() {
     if (!paramsValid || generating) {
@@ -567,7 +629,7 @@ export function EmployeeDetailPage() {
         return {
           factor: item.factor,
           variable: item.variable,
-          valorTexto: formatFactorValue(item.valor),
+          valorTexto: formatFactorValue(item.variable, item.valor),
           impactoPuntos,
           aumenta,
           neutro,
@@ -707,7 +769,7 @@ export function EmployeeDetailPage() {
                 {formatPercent1(riskDetail.threshold)}
               </p>
               <p className="mt-1.5 text-xs tabular-nums text-muted">
-                Valor de corte: ({riskDetail.threshold.toFixed(2)})
+                Valor de corte: {riskDetail.threshold.toFixed(2)}
               </p>
             </Card>
 
@@ -845,7 +907,12 @@ export function EmployeeDetailPage() {
                       <YAxis
                         type="category"
                         dataKey="factor"
-                        width={170}
+                        width={isCompact ? 116 : 170}
+                        tickFormatter={
+                          isCompact
+                            ? (value: string) => truncateAxisLabel(String(value), 15)
+                            : undefined
+                        }
                         axisLine={false}
                         tickLine={false}
                         tick={CHART_AXIS_TICK}
@@ -942,7 +1009,7 @@ export function EmployeeDetailPage() {
                   size="md"
                   loading={generating}
                   onClick={() => void handleGeneratePlan()}
-                  className="shrink-0"
+                  className="no-print shrink-0"
                 >
                   {generating ? "Generando plan…" : "Generar plan"}
                 </Button>
@@ -983,10 +1050,25 @@ export function EmployeeDetailPage() {
 
             {/* Historial de planes generados */}
             <div className="mt-6">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-base font-semibold text-ink">
                   Planes generados ({recommendations.length})
                 </h4>
+                {!recsLoading && !recsError && recommendations.length > 0 && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => window.print()}
+                    className="no-print"
+                  >
+                    <Printer
+                      aria-hidden="true"
+                      strokeWidth={1.5}
+                      className="h-3.5 w-3.5 text-muted"
+                    />
+                    Imprimir
+                  </Button>
+                )}
               </div>
 
               {recsLoading && (
@@ -1068,10 +1150,44 @@ export function EmployeeDetailPage() {
                               Riesgo {rec.nivel_riesgo}
                             </Badge>
                           </div>
-                          <p className="text-xs tabular-nums text-muted">
-                            Generado el {formatDateTime(rec.created_at)}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <p className="text-xs tabular-nums text-muted">
+                              Generado el {formatDateTime(rec.created_at)}
+                            </p>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => void handleCopyPlan(rec)}
+                              className="no-print"
+                            >
+                              {copiedPlanId === rec.id ? (
+                                <>
+                                  <Check
+                                    aria-hidden="true"
+                                    strokeWidth={1.75}
+                                    className="h-3.5 w-3.5 text-risk-low"
+                                  />
+                                  Copiado
+                                </>
+                              ) : (
+                                <>
+                                  <Copy
+                                    aria-hidden="true"
+                                    strokeWidth={1.5}
+                                    className="h-3.5 w-3.5 text-muted"
+                                  />
+                                  Copiar plan
+                                </>
+                              )}
+                            </Button>
+                          </div>
                         </div>
+
+                        {copyErrorPlanId === rec.id && (
+                          <Alert variant="warning" className="no-print mt-3 py-2 text-xs">
+                            No se pudo copiar automáticamente al portapapeles en este navegador.
+                          </Alert>
+                        )}
 
                         {/* Resumen */}
                         <p className="mt-3 text-sm leading-relaxed text-ink">
@@ -1136,7 +1252,7 @@ export function EmployeeDetailPage() {
                         )}
 
                         {/* Seguimiento: comentario opcional + botones */}
-                        <div className="mt-4 border-t border-line pt-4">
+                        <div className="no-print mt-4 border-t border-line pt-4">
                           <label
                             htmlFor={commentInputId}
                             className="block text-label text-ink"
@@ -1189,21 +1305,37 @@ export function EmployeeDetailPage() {
 
                           <div className="mt-3 flex flex-wrap items-center gap-2">
                             <Button
-                              variant="primary"
+                              variant={rec.status === "aplicado" ? "outline" : "primary"}
                               size="sm"
+                              aria-pressed={rec.status === "aplicado"}
                               loading={isUpdating}
                               onClick={() => void handleUpdateRecommendation(rec, "aplicado")}
                             >
+                              {!isUpdating && rec.status === "aplicado" && (
+                                <Check
+                                  aria-hidden="true"
+                                  strokeWidth={1.75}
+                                  className="h-3.5 w-3.5 text-risk-low"
+                                />
+                              )}
                               {isUpdating ? "Guardando…" : "Marcar como aplicado"}
                             </Button>
                             <Button
-                              variant="secondary"
+                              variant={rec.status === "descartado" ? "outline" : "secondary"}
                               size="sm"
+                              aria-pressed={rec.status === "descartado"}
                               disabled={isUpdating}
                               onClick={() =>
                                 void handleUpdateRecommendation(rec, "descartado")
                               }
                             >
+                              {rec.status === "descartado" && (
+                                <Check
+                                  aria-hidden="true"
+                                  strokeWidth={1.75}
+                                  className="h-3.5 w-3.5"
+                                />
+                              )}
                               Descartar
                             </Button>
                           </div>

@@ -184,4 +184,65 @@ describe("DatasetsPage", () => {
     expect(screen.getByText(/0\.19/)).toBeInTheDocument();
     expect(api.predictDataset).toHaveBeenCalledWith(7);
   });
+
+  it("acepta y valida archivos mediante arrastrar y soltar (drag & drop) y ofrece acciones rápidas tras subir", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listDatasets")
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: 9,
+          filename: "equipo_q4.csv",
+          rows: 45,
+          created_at: "2026-12-01T10:00:00Z",
+        },
+      ]);
+    vi.spyOn(api, "uploadDataset").mockResolvedValueOnce({
+      id: 9,
+      filename: "equipo_q4.csv",
+      rows: 45,
+      created_at: "2026-12-01T10:00:00Z",
+      warnings: [],
+    });
+    const predictSpy = vi.spyOn(api, "predictDataset").mockResolvedValueOnce({
+      dataset_id: 9,
+      employees: 45,
+      at_risk: 10,
+      model_version: "1",
+      threshold: 0.19,
+    });
+
+    renderDatasetsPage();
+    await waitFor(() => {
+      expect(screen.getByText(/No hay cargas registradas todavía/i)).toBeInTheDocument();
+    });
+
+    const dropzone = screen.getByTestId("csv-dropzone");
+
+    // Rechaza archivo inválido soltado
+    const invalidFile = new File(["x"], "notas.pdf", { type: "application/pdf" });
+    fireEvent.drop(dropzone, { dataTransfer: { files: [invalidFile] } });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Solo se permiten archivos con extensión .csv.",
+    );
+
+    // Acepta CSV válido soltado
+    const validFile = new File(["EmployeeNumber\n101"], "equipo_q4.csv", {
+      type: "text/csv",
+    });
+    fireEvent.drop(dropzone, { dataTransfer: { files: [validFile] } });
+    expect(screen.getByText("equipo_q4.csv")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Subir archivo CSV" }));
+
+    expect(
+      await screen.findByText(/Archivo cargado correctamente: equipo_q4\.csv/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Ver lista de empleados/i }),
+    ).toHaveAttribute("href", "/datasets/9/employees");
+
+    await user.click(screen.getByRole("button", { name: "Calcular riesgo ahora" }));
+    await waitFor(() => expect(predictSpy).toHaveBeenCalledWith(9));
+  });
 });

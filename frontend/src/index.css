@@ -36,3 +36,25 @@
     scroll-behavior: auto !important;
   }
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #101828 !important;
+  }
+
+  aside#sidebar-navigation,
+  header,
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  article,
+  section {
+    break-inside: avoid;
+  }
+}

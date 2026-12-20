@@ -492,4 +492,40 @@ describe("EmployeeDetailPage", () => {
     // 3) Código técnico como último respaldo
     expect(within(planArticle).getByText("CustomUnknownCode")).toBeInTheDocument();
   });
+
+  it("traduce valores SHAP al español, permite copiar el plan e imprimir", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "getEmployeeRisk").mockResolvedValueOnce(SAMPLE_RISK_DETAIL);
+    vi.spyOn(api, "listRecommendations").mockResolvedValueOnce([SAMPLE_RECOMMENDATION]);
+
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
+
+    renderEmployeeDetailPage();
+
+    const shapList = await screen.findByRole("list", {
+      name: "Detalle textual de factores SHAP",
+    });
+    expect(within(shapList).getByText("Valor: Sí")).toBeInTheDocument();
+    expect(within(shapList).getByText("Valor: 2 / 4 (Media)")).toBeInTheDocument();
+    expect(within(shapList).getByText("Valor: Nivel 2")).toBeInTheDocument();
+    expect(within(shapList).getByText("Valor: 3 años")).toBeInTheDocument();
+
+    // Sin paréntesis sobrantes en el valor de corte
+    expect(screen.getByText("Valor de corte: 0.19")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Copiar plan" }));
+    await waitFor(() => expect(writeTextMock).toHaveBeenCalledTimes(1));
+    const copiedText = writeTextMock.mock.calls[0][0] as string;
+    expect(copiedText).toContain("EMP-1052");
+    expect(copiedText).toContain("Horas extra");
+    expect(await screen.findByRole("button", { name: "Copiado" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Imprimir" }));
+    expect(printSpy).toHaveBeenCalledTimes(1);
+  });
 });
