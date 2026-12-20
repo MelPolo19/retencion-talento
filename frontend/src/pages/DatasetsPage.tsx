@@ -435,6 +435,10 @@ export function DatasetsPage() {
                           <div className="inline-flex flex-wrap items-center justify-end gap-2">
                             <Link
                               to={`/datasets/${dataset.id}/employees`}
+                              state={{
+                                datasetFilename: dataset.filename,
+                                threshold: prediction?.threshold ?? null,
+                              }}
                               className={buttonClasses({
                                 variant: "link",
                                 size: "sm",

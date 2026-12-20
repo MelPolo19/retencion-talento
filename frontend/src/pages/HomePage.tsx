@@ -35,6 +35,7 @@ import {
   buildHistogramAriaLabel,
   buildProbabilityHistogram,
   computeDashboardKpis,
+  formatModelVariant,
   formatModelVersion,
   getThresholdBinLabel,
   getTopRiskEmployees,
@@ -137,9 +138,12 @@ export function HomePage() {
   const [modelInfo, setModelInfo] = useState<ModelInfoResponse | null>(null);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
+  const [predicting, setPredicting] = useState(false);
+  const [predictError, setPredictError] = useState<string | null>(null);
 
   const datasetsAbortRef = useRef<AbortController | null>(null);
   const dashboardAbortRef = useRef<AbortController | null>(null);
+  const predictAbortRef = useRef<AbortController | null>(null);
 
   const loadDatasets = useCallback(async () => {
     datasetsAbortRef.current?.abort();
@@ -232,6 +236,10 @@ export function HomePage() {
   }, [loadDatasets]);
 
   useEffect(() => {
+    predictAbortRef.current?.abort();
+    setPredicting(false);
+    setPredictError(null);
+
     if (selectedDatasetId === null) {
       dashboardAbortRef.current?.abort();
       setEmployees([]);
@@ -244,8 +252,43 @@ export function HomePage() {
     void loadDashboardData(selectedDatasetId);
     return () => {
       dashboardAbortRef.current?.abort();
+      predictAbortRef.current?.abort();
     };
   }, [selectedDatasetId, loadDashboardData]);
+
+  async function handleCalculateRisk() {
+    if (selectedDatasetId === null || predicting) {
+      return;
+    }
+
+    predictAbortRef.current?.abort();
+    const controller = new AbortController();
+    predictAbortRef.current = controller;
+
+    setPredicting(true);
+    setPredictError(null);
+
+    try {
+      await api.predictDataset(selectedDatasetId, { signal: controller.signal });
+      if (controller.signal.aborted) {
+        return;
+      }
+      await loadDashboardData(selectedDatasetId);
+    } catch (err) {
+      if (isAbortError(err) || controller.signal.aborted) {
+        return;
+      }
+      if (isApiError(err)) {
+        setPredictError(err.detail);
+      } else {
+        setPredictError("No se pudo calcular el riesgo de esta carga. Inténtalo nuevamente.");
+      }
+    } finally {
+      if (predictAbortRef.current === controller) {
+        setPredicting(false);
+      }
+    }
+  }
 
   // Cálculos puros memoizados desde utils/dashboard.ts
   const pendingRisk = useMemo(() => hasPendingPredictions(employees), [employees]);
@@ -441,23 +484,39 @@ export function HomePage() {
         !dashboardError &&
         employees.length > 0 &&
         pendingRisk && (
-          <Alert
-            variant="warning"
-            title="El riesgo de renuncia aún no ha sido calculado para esta carga"
-            className="items-center p-5"
-            actions={
-              <Link to="/datasets" className={buttonClasses({ variant: "primary", size: "md" })}>
-                Calcular riesgo en cargas CSV
-                <span aria-hidden="true">→</span>
-              </Link>
-            }
-          >
-            {selectedDataset ? `La carga "${selectedDataset.filename}"` : "Esta carga"} tiene{" "}
-            {employees.length}{" "}
-            {employees.length === 1 ? "empleado registrado" : "empleados registrados"}, pero
-            todavía no se ha ejecutado el modelo predictivo. Ve a la sección de cargas CSV para
-            calcular el riesgo.
-          </Alert>
+          <div className="space-y-3">
+            <Alert
+              variant="warning"
+              title="El riesgo de renuncia aún no ha sido calculado para esta carga"
+              className="items-center p-5"
+              actions={
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="primary"
+                    size="md"
+                    loading={predicting}
+                    onClick={() => void handleCalculateRisk()}
+                  >
+                    {predicting ? "Calculando riesgo…" : "Calcular riesgo ahora"}
+                  </Button>
+                  <Link
+                    to="/datasets"
+                    className={buttonClasses({ variant: "secondary", size: "md" })}
+                  >
+                    Calcular riesgo en cargas CSV
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                </div>
+              }
+            >
+              {selectedDataset ? `La carga "${selectedDataset.filename}"` : "Esta carga"} tiene{" "}
+              {employees.length}{" "}
+              {employees.length === 1 ? "empleado registrado" : "empleados registrados"}, pero
+              todavía no se ha ejecutado el modelo predictivo. Puedes calcular el riesgo ahora
+              mismo o gestionarlo desde la sección de cargas CSV.
+            </Alert>
+            {predictError && <Alert variant="error">{predictError}</Alert>}
+          </div>
         )}
 
       {/* Panel completo cuando existen predicciones */}
@@ -520,7 +579,7 @@ export function HomePage() {
                   {formatModelVersion(kpis.modelVersion)}
                 </p>
                 <p className="mt-1.5 text-xs text-muted">
-                  {modelInfo?.variant ? modelInfo.variant : "Modelo predictivo activo"}
+                  {formatModelVariant(modelInfo?.variant)}
                 </p>
               </Card>
             </div>
@@ -705,29 +764,54 @@ export function HomePage() {
                   </ResponsiveContainer>
                 </div>
 
-                {/* Resumen textual accesible con cantidad y porcentaje por departamento */}
+                {/* Resumen textual accesible con enlace directo al departamento filtrado */}
                 <ul
                   aria-label="Resumen por departamento"
                   className="mt-4 divide-y divide-line rounded-control border border-line bg-canvas/50"
                 >
-                  {departmentStats.map((stat) => (
-                    <li
-                      key={stat.department}
-                      className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs"
-                    >
-                      <span className="font-medium text-ink">{stat.department}</span>
-                      <span className="tabular-nums text-muted">
-                        <span className="font-semibold text-risk-high">
-                          {stat.atRiskCount}
-                        </span>{" "}
-                        en riesgo elevado de {stat.total} (
-                        <span className="font-semibold text-ink">
-                          {formatPercent1(stat.atRiskRate)}
-                        </span>
-                        )
-                      </span>
-                    </li>
-                  ))}
+                  {departmentStats.map((stat) => {
+                    const deptParams = new URLSearchParams();
+                    if (stat.atRiskCount > 0) {
+                      deptParams.set("risk", "alto");
+                    }
+                    deptParams.set("dept", stat.department);
+                    const deptHref = `/datasets/${selectedDatasetId}/employees?${deptParams.toString()}`;
+
+                    return (
+                      <li key={stat.department}>
+                        <Link
+                          to={deptHref}
+                          state={{
+                            datasetFilename: selectedDataset?.filename,
+                            threshold: kpis.threshold,
+                          }}
+                          className="group flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs transition-colors hover:bg-brand-soft/45"
+                        >
+                          <span className="font-medium text-ink group-hover:text-brand">
+                            {stat.department}
+                          </span>
+                          <span className="inline-flex items-center gap-2 tabular-nums text-muted">
+                            <span>
+                              <span className="font-semibold text-risk-high">
+                                {stat.atRiskCount}
+                              </span>{" "}
+                              en riesgo elevado de {stat.total} (
+                              <span className="font-semibold text-ink">
+                                {formatPercent1(stat.atRiskRate)}
+                              </span>
+                              )
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              className="text-brand opacity-70 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100"
+                            >
+                              →
+                            </span>
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
                 </ul>
               </Card>
             </div>
@@ -747,6 +831,10 @@ export function HomePage() {
 
                 <Link
                   to={`/datasets/${selectedDatasetId}/employees`}
+                  state={{
+                    datasetFilename: selectedDataset?.filename,
+                    threshold: kpis.threshold,
+                  }}
                   className={buttonClasses({ variant: "secondary", size: "sm" })}
                 >
                   Ver todos

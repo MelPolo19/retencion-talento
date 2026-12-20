@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { ClipboardList } from "lucide-react";
 import {
   Bar,
@@ -246,9 +246,31 @@ export function EmployeeDetailPage() {
     datasetId: string;
     employeeId: string;
   }>();
+  const location = useLocation();
   const datasetId = parsePositiveIntParam(datasetIdParam);
   const employeeId = parsePositiveIntParam(employeeIdParam);
   const paramsValid = datasetId !== null && employeeId !== null;
+
+  const navState =
+    location.state && typeof location.state === "object"
+      ? (location.state as {
+          fromEmployeesSearch?: unknown;
+          datasetFilename?: unknown;
+          threshold?: unknown;
+        })
+      : null;
+  const fromEmployeesSearch =
+    typeof navState?.fromEmployeesSearch === "string" &&
+    navState.fromEmployeesSearch.startsWith("?")
+      ? navState.fromEmployeesSearch
+      : "";
+  const backState =
+    navState?.datasetFilename || navState?.threshold !== undefined
+      ? {
+          datasetFilename: navState.datasetFilename,
+          threshold: navState.threshold,
+        }
+      : undefined;
 
   // Estado del riesgo y factores SHAP
   const [riskDetail, setRiskDetail] = useState<EmployeeRiskDetailResponse | null>(null);
@@ -592,7 +614,9 @@ export function EmployeeDetailPage() {
   }
 
   const backToListPath =
-    datasetId !== null ? `/datasets/${datasetId}/employees` : "/datasets";
+    datasetId !== null
+      ? `/datasets/${datasetId}/employees${fromEmployeesSearch}`
+      : "/datasets";
   const formattedModelVersion = riskDetail
     ? riskDetail.model_version.startsWith("v")
       ? riskDetail.model_version
@@ -604,6 +628,7 @@ export function EmployeeDetailPage() {
       <PageHeader
         backTo={backToListPath}
         backLabel="Volver a la lista de empleados"
+        backState={backState}
         title={
           employeeId !== null ? `Colaborador EMP-${employeeId}` : "Detalle del colaborador"
         }
