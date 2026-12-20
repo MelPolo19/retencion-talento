@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
-import { Download, Search, Users, X } from "lucide-react";
+import { AlertTriangle, Download, Search, ShieldCheck, Users, X } from "lucide-react";
 import {
   api,
   isAbortError,
@@ -20,6 +20,7 @@ import {
   PageHeader,
   ProbabilityBar,
   Spinner,
+  useToast,
 } from "../components/ui";
 import { formatModelVersion } from "../utils/dashboard";
 import { EMPLOYEE_SEARCH_MAX_LENGTH, filterEmployees } from "../utils/employeeSearch";
@@ -105,6 +106,7 @@ export function EmployeesPage() {
   const datasetId = parsePositiveIntParam(datasetIdParam);
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { showToast } = useToast();
 
   const navState = (location.state ?? null) as EmployeesLocationState | null;
   const datasetFilename =
@@ -308,6 +310,10 @@ export function EmployeesPage() {
         return;
       }
       setPredictionSummary(result);
+      showToast(
+        `Riesgo calculado: ${result.at_risk} de ${result.employees} en riesgo elevado.`,
+        "success",
+      );
       handlePageChange(1);
       await fetchEmployees(datasetId, riskFilter, sortOrder);
     } catch (err) {
@@ -360,6 +366,10 @@ export function EmployeesPage() {
         ? `riesgo_dataset_${datasetId}.csv`
         : `planes_dataset_${datasetId}.csv`;
       triggerBlobDownload(result.blob, result.filename ?? fallbackName);
+      showToast(
+        isRisk ? "Reporte de riesgo CSV descargado." : "Planes de retención CSV descargados.",
+        "success",
+      );
     } catch (err) {
       if (isAbortError(err) || controller.signal.aborted) {
         return;
@@ -525,28 +535,68 @@ export function EmployeesPage() {
       {/* Indicadores rápidos de la consulta actual */}
       {!loading && !error && employees.length > 0 && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Card padding="sm">
-            <p className="text-label text-muted">Colaboradores en esta vista</p>
-            <p className="mt-1 font-sans text-2xl font-semibold tabular-nums text-ink">
-              {totalItems}
-            </p>
+          <Card
+            padding="sm"
+            className="flex items-center justify-between gap-3 hover:shadow-card-hover"
+          >
+            <div>
+              <p className="text-label text-muted">Colaboradores en esta vista</p>
+              <p className="mt-1 font-sans text-2xl font-semibold tabular-nums text-ink">
+                {totalItems}
+              </p>
+            </div>
+            <span
+              aria-hidden="true"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand dark:text-brand-300"
+            >
+              <Users strokeWidth={1.75} className="h-4 w-4" />
+            </span>
           </Card>
-          <Card padding="sm">
-            <p className="text-label text-muted">Riesgo elevado</p>
-            <p className="mt-1 font-sans text-2xl font-semibold tabular-nums text-risk-high">
-              {hasPendingRisk ? "—" : highRiskCount}
-            </p>
+
+          <Card
+            padding="sm"
+            className="flex items-center justify-between gap-3 border-risk-high/20 bg-gradient-to-br from-surface to-risk-high-soft/45 hover:shadow-card-hover"
+          >
+            <div>
+              <p className="text-label text-muted">Riesgo elevado</p>
+              <p className="mt-1 font-sans text-2xl font-semibold tabular-nums text-risk-high">
+                {hasPendingRisk ? "—" : highRiskCount}
+              </p>
+            </div>
+            <span
+              aria-hidden="true"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-risk-high-soft text-risk-high ring-1 ring-risk-high/15"
+            >
+              <AlertTriangle strokeWidth={1.75} className="h-4 w-4" />
+            </span>
           </Card>
-          <Card padding="sm">
-            <p className="text-label text-muted">Riesgo bajo</p>
-            <p className="mt-1 font-sans text-2xl font-semibold tabular-nums text-risk-low">
-              {hasPendingRisk ? "—" : lowRiskCount}
-            </p>
+
+          <Card
+            padding="sm"
+            className="flex items-center justify-between gap-3 border-risk-low/20 bg-gradient-to-br from-surface to-risk-low-soft/45 hover:shadow-card-hover"
+          >
+            <div>
+              <p className="text-label text-muted">Riesgo bajo</p>
+              <p className="mt-1 font-sans text-2xl font-semibold tabular-nums text-risk-low">
+                {hasPendingRisk ? "—" : lowRiskCount}
+              </p>
+            </div>
+            <span
+              aria-hidden="true"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-risk-low-soft text-risk-low ring-1 ring-risk-low/15"
+            >
+              <ShieldCheck strokeWidth={1.75} className="h-4 w-4" />
+            </span>
           </Card>
         </div>
       )}
 
-      <Card as="section" padding="none" aria-labelledby="employees-table-heading">
+      <Card
+        as="section"
+        padding="none"
+        aria-labelledby="employees-table-heading"
+        className="overflow-hidden"
+      >
         <div className="border-b border-line px-5 py-4 sm:px-6">
           <div>
             <h3 id="employees-table-heading" className="text-section-title text-ink">

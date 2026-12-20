@@ -19,7 +19,7 @@ export function EmptyState({
   return (
     <div
       className={[
-        "rounded-card border border-dashed border-line bg-surface px-6 py-10 text-center",
+        "rounded-card border border-dashed border-line bg-gradient-to-b from-surface to-canvas/60 px-6 py-12 text-center shadow-card",
         className,
       ]
         .filter(Boolean)
@@ -28,7 +28,7 @@ export function EmptyState({
       {icon && (
         <div
           aria-hidden="true"
-          className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-control border border-brand/15 bg-brand-soft text-brand"
+          className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-brand/15 bg-brand-soft text-brand shadow-button dark:border-brand-400/25 dark:text-brand-300"
         >
           {icon}
         </div>

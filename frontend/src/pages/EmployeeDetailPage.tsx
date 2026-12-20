@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
-import { Check, ClipboardList, Copy, Printer } from "lucide-react";
+import {
+  Activity,
+  Check,
+  ClipboardList,
+  Copy,
+  Cpu,
+  Printer,
+  ShieldAlert,
+  ShieldCheck,
+  SlidersHorizontal,
+} from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -29,23 +39,19 @@ import {
   EmptyState,
   PageHeader,
   Spinner,
+  useToast,
   type BadgeVariant,
 } from "../components/ui";
 import { formatModelVersion } from "../utils/dashboard";
 import { formatFactorValue, resolveFactorLabel } from "../utils/factorLabels";
 import { formatDateTime, formatPercent1, parsePositiveIntParam } from "../utils/format";
 import { truncateAxisLabel, useIsCompactScreen } from "../utils/useIsCompactScreen";
+import { useTheme } from "../theme/ThemeContext";
 
 const MAX_SHAP_FACTORS = 5;
 const MAX_COMMENT_LENGTH = 1000;
 const SENSITIVE_VARIABLES = new Set(["age", "gender", "maritalstatus"]);
 const CHART_FONT_FAMILY = '"Inter Variable", "Inter", system-ui, sans-serif';
-const CHART_AXIS_TICK = {
-  fill: "#475467",
-  fontSize: 12,
-  fontFamily: CHART_FONT_FAMILY,
-};
-const CHART_AXIS_LINE = { stroke: "#e4e2dc", strokeWidth: 1 };
 
 interface ShapChartDatum {
   factor: string;
@@ -197,18 +203,20 @@ function RiskProbabilityBar({
       <div
         role="img"
         aria-label={`Probabilidad de renuncia ${formatPercent1(clampedProb)}; umbral ${formatPercent1(clampedThr)}`}
-        className="relative h-2.5 w-full rounded-full bg-line"
+        className="relative h-3 w-full rounded-full bg-line/90"
       >
         <div
           className={[
-            "h-full rounded-full transition-all",
-            atRisk ? "bg-risk-high" : "bg-risk-low",
+            "h-full rounded-full transition-all duration-300",
+            atRisk
+              ? "bg-gradient-to-r from-[#dc2626] to-risk-high"
+              : "bg-gradient-to-r from-[#10b981] to-risk-low",
           ].join(" ")}
           style={{ width: `${clampedProb * 100}%` }}
         />
         <span
           aria-hidden="true"
-          className="absolute -bottom-1.5 -top-1.5 w-0.5 rounded-full bg-ink"
+          className="absolute -bottom-1.5 -top-1.5 w-0.5 rounded-full bg-ink shadow-sm"
           style={{ left: `${clampedThr * 100}%` }}
         />
       </div>
@@ -239,7 +247,7 @@ function ShapTooltip({ active, payload }: ShapTooltipProps) {
   }
 
   return (
-    <div className="rounded-control border border-line bg-surface px-3 py-2.5 text-xs">
+    <div className="rounded-xl border border-line/90 bg-surface/95 px-3.5 py-2.5 text-xs shadow-tooltip backdrop-blur-sm">
       <p className="font-semibold text-ink">{datum.factor}</p>
       <p className="mt-1 text-muted">
         Valor actual: <span className="font-medium text-ink">{datum.valorTexto}</span>
@@ -319,6 +327,27 @@ export function EmployeeDetailPage() {
   const [copyErrorPlanId, setCopyErrorPlanId] = useState<number | null>(null);
 
   const isCompact = useIsCompactScreen();
+  const { isDark } = useTheme();
+  const { showToast } = useToast();
+
+  const chartAxisTick = useMemo(
+    () => ({
+      fill: isDark ? "#94a3b8" : "#475569",
+      fontSize: 12,
+      fontFamily: CHART_FONT_FAMILY,
+    }),
+    [isDark],
+  );
+  const chartAxisLine = useMemo(
+    () => ({ stroke: isDark ? "#23314f" : "#e2e8f0", strokeWidth: 1 }),
+    [isDark],
+  );
+  const chartGridStroke = isDark ? "#23314f" : "#e2e8f0";
+  const chartCursorFill = isDark ? "#1a2c4e" : "#eff4fb";
+  const chartZeroStroke = isDark ? "#94a3b8" : "#475569";
+  const shapPosFill = isDark ? "#fb923c" : "#c2410c";
+  const shapNegFill = isDark ? "#60a5fa" : "#1d4f91";
+  const shapNeutralFill = isDark ? "#94a3b8" : "#475569";
 
   // Controladores para cancelar peticiones al desmontar o recargar
   const riskAbortRef = useRef<AbortController | null>(null);
@@ -448,6 +477,7 @@ export function EmployeeDetailPage() {
       }
       await navigator.clipboard.writeText(text);
       setCopiedPlanId(rec.id);
+      showToast("Plan copiado al portapapeles.", "info");
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
@@ -489,6 +519,7 @@ export function EmployeeDetailPage() {
         [created.id]: created.comment ?? "",
       }));
       setGenerateSuccess("Plan de retención generado correctamente.");
+      showToast("Plan de retención generado correctamente.", "success");
     } catch (err) {
       if (isAbortError(err) || controller.signal.aborted) {
         return;
@@ -585,13 +616,15 @@ export function EmployeeDetailPage() {
         ...prev,
         [updated.id]: updated.comment ?? "",
       }));
+      const statusMessage =
+        updated.status === "aplicado"
+          ? "Plan marcado como aplicado."
+          : "Plan marcado como descartado.";
       setUpdateSuccess((prev) => ({
         ...prev,
-        [updated.id]:
-          updated.status === "aplicado"
-            ? "Plan marcado como aplicado."
-            : "Plan marcado como descartado.",
+        [updated.id]: statusMessage,
       }));
+      showToast(statusMessage, "success");
     } catch (err) {
       if (isAbortError(err) || controller.signal.aborted) {
         return;
@@ -701,16 +734,30 @@ export function EmployeeDetailPage() {
         }
       />
 
-      {/* Carga de riesgo */}
+      {/* Carga de riesgo con skeleton estructurado */}
       {riskLoading && (
-        <Card
-          role="status"
-          aria-live="polite"
-          className="flex items-center gap-3 text-sm text-muted"
-        >
-          <Spinner size="sm" className="text-brand" />
-          Cargando análisis de riesgo y factores explicativos…
-        </Card>
+        <div role="status" aria-live="polite" className="space-y-6">
+          <Card className="flex items-center gap-3 text-sm text-muted">
+            <Spinner size="sm" className="text-brand dark:text-brand-300" />
+            Cargando análisis de riesgo y factores explicativos…
+          </Card>
+          <div aria-hidden="true" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[0, 1, 2, 3].map((idx) => (
+              <Card key={idx} padding="md" className="animate-pulse space-y-3 motion-reduce:animate-none">
+                <div className="flex items-center justify-between">
+                  <div className="h-3.5 w-28 rounded bg-line/80" />
+                  <div className="h-9 w-9 rounded-xl bg-line/60" />
+                </div>
+                <div className="h-8 w-20 rounded bg-line/80" />
+                <div className="h-3 w-36 rounded bg-line/60" />
+              </Card>
+            ))}
+          </div>
+          <Card aria-hidden="true" padding="md" className="animate-pulse space-y-4 motion-reduce:animate-none">
+            <div className="h-4 w-52 rounded bg-line/80" />
+            <div className="h-52 w-full rounded-xl bg-line/50" />
+          </Card>
+        </div>
       )}
 
       {/* Error de riesgo */}
@@ -736,54 +783,121 @@ export function EmployeeDetailPage() {
       {/* Detalle de riesgo + gráfico SHAP */}
       {!riskLoading && !riskError && riskDetail && (
         <>
-          {/* Tira de tarjetas planas estilo Home */}
+          {/* Tira de tarjetas ejecutivas estilo Home */}
           <div
             aria-label="Indicadores del colaborador"
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+            className="stagger-kpi grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
           >
-            <Card as="article" padding="md" className="flex flex-col justify-between">
-              <p className="text-label text-muted">Probabilidad estimada de renuncia</p>
+            <Card
+              as="article"
+              padding="md"
+              className={[
+                "flex flex-col justify-between hover:shadow-card-hover",
+                riskDetail.at_risk
+                  ? "border-risk-high/20 bg-gradient-to-br from-surface via-surface to-risk-high-soft/45"
+                  : "",
+              ].join(" ")}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-label text-muted">Probabilidad estimada de renuncia</p>
+                <span
+                  aria-hidden="true"
+                  className={[
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+                    riskDetail.at_risk
+                      ? "bg-risk-high-soft text-risk-high ring-1 ring-risk-high/15"
+                      : "bg-brand-soft text-brand dark:text-brand-300",
+                  ].join(" ")}
+                >
+                  <Activity strokeWidth={1.75} className="h-4 w-4" />
+                </span>
+              </div>
               <p
                 className={[
-                  "mt-2 font-sans text-3xl font-semibold tracking-tight tabular-nums",
+                  "mt-3 font-sans text-3xl font-semibold tracking-tight tabular-nums",
                   riskDetail.at_risk ? "text-risk-high" : "text-ink",
                 ].join(" ")}
               >
                 {formatPercent1(riskDetail.probability)}
               </p>
-              <p className="mt-1.5 text-xs text-muted">Estimación individual del modelo</p>
+              <p className="mt-2 text-xs text-muted">Estimación individual del modelo</p>
             </Card>
 
-            <Card as="article" padding="md" className="flex flex-col justify-between">
-              <p className="text-label text-muted">Umbral de alerta</p>
-              <p className="mt-2 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
+            <Card
+              as="article"
+              padding="md"
+              className="flex flex-col justify-between hover:shadow-card-hover"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-label text-muted">Umbral de alerta</p>
+                <span
+                  aria-hidden="true"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-canvas text-muted ring-1 ring-line"
+                >
+                  <SlidersHorizontal strokeWidth={1.75} className="h-4 w-4" />
+                </span>
+              </div>
+              <p className="mt-3 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
                 {formatPercent1(riskDetail.threshold)}
               </p>
-              <p className="mt-1.5 text-xs tabular-nums text-muted">
+              <p className="mt-2 text-xs tabular-nums text-muted">
                 Valor de corte: {riskDetail.threshold.toFixed(2)}
               </p>
             </Card>
 
-            <Card as="article" padding="md" className="flex flex-col justify-between">
-              <p className="text-label text-muted">Estado</p>
-              <div className="mt-2 flex items-center">
+            <Card
+              as="article"
+              padding="md"
+              className="flex flex-col justify-between hover:shadow-card-hover"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-label text-muted">Estado</p>
+                <span
+                  aria-hidden="true"
+                  className={[
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+                    riskDetail.at_risk
+                      ? "bg-risk-high-soft text-risk-high"
+                      : "bg-risk-low-soft text-risk-low",
+                  ].join(" ")}
+                >
+                  {riskDetail.at_risk ? (
+                    <ShieldAlert strokeWidth={1.75} className="h-4 w-4" />
+                  ) : (
+                    <ShieldCheck strokeWidth={1.75} className="h-4 w-4" />
+                  )}
+                </span>
+              </div>
+              <div className="mt-3 flex items-center">
                 <Badge variant={riskDetail.at_risk ? "alto" : "bajo"}>
                   {riskDetail.at_risk ? "Riesgo elevado" : "Riesgo bajo"}
                 </Badge>
               </div>
-              <p className="mt-1.5 text-xs text-muted">
+              <p className="mt-2 text-xs text-muted">
                 {riskDetail.at_risk
                   ? "Igual o superior al umbral configurado"
                   : "Por debajo del umbral configurado"}
               </p>
             </Card>
 
-            <Card as="article" padding="md" className="flex flex-col justify-between">
-              <p className="text-label text-muted">Versión del modelo</p>
-              <p className="mt-2 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
+            <Card
+              as="article"
+              padding="md"
+              className="flex flex-col justify-between hover:shadow-card-hover"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-label text-muted">Versión del modelo</p>
+                <span
+                  aria-hidden="true"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand dark:text-brand-300"
+                >
+                  <Cpu strokeWidth={1.75} className="h-4 w-4" />
+                </span>
+              </div>
+              <p className="mt-3 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
                 {formattedModelVersion}
               </p>
-              <p className="mt-1.5 text-xs tabular-nums text-muted">
+              <p className="mt-2 text-xs tabular-nums text-muted">
                 Carga #{riskDetail.dataset_id}
               </p>
             </Card>
@@ -880,8 +994,8 @@ export function EmployeeDetailPage() {
                     >
                       <CartesianGrid
                         strokeDasharray="2 3"
-                        stroke="#e4e2dc"
-                        strokeOpacity={0.75}
+                        stroke={chartGridStroke}
+                        strokeOpacity={0.85}
                         horizontal={false}
                       />
                       <XAxis
@@ -891,9 +1005,9 @@ export function EmployeeDetailPage() {
                         tickFormatter={(value: number) =>
                           `${value > 0 ? "+" : ""}${value.toFixed(0)}`
                         }
-                        axisLine={CHART_AXIS_LINE}
+                        axisLine={chartAxisLine}
                         tickLine={false}
-                        tick={CHART_AXIS_TICK}
+                        tick={chartAxisTick}
                       />
                       <YAxis
                         type="category"
@@ -906,23 +1020,23 @@ export function EmployeeDetailPage() {
                         }
                         axisLine={false}
                         tickLine={false}
-                        tick={CHART_AXIS_TICK}
+                        tick={chartAxisTick}
                       />
-                      <ReferenceLine x={0} stroke="#475467" strokeWidth={1.5} />
+                      <ReferenceLine x={0} stroke={chartZeroStroke} strokeWidth={1.5} />
                       <Tooltip
-                        cursor={{ fill: "#f0f4fa", opacity: 0.7 }}
+                        cursor={{ fill: chartCursorFill, opacity: 0.8 }}
                         content={<ShapTooltip />}
                       />
-                      <Bar dataKey="impactoPuntos" radius={[3, 3, 3, 3]} barSize={20}>
+                      <Bar dataKey="impactoPuntos" radius={[5, 5, 5, 5]} barSize={22}>
                         {shapChartData.map((entry) => (
                           <Cell
                             key={entry.variable}
                             fill={
                               entry.neutro
-                                ? "#475467"
+                                ? shapNeutralFill
                                 : entry.aumenta
-                                  ? "#c2410c"
-                                  : "#1d4f91"
+                                  ? shapPosFill
+                                  : shapNegFill
                             }
                           />
                         ))}
@@ -1127,12 +1241,12 @@ export function EmployeeDetailPage() {
                     return (
                       <Card
                         as="article"
-                        padding="md"
+                        padding="none"
                         key={rec.id}
                         aria-label={`Plan de retención #${rec.id}`}
-                        className="border-l-4 border-l-brand bg-canvas/35"
+                        className="overflow-hidden border-line/90 bg-surface shadow-card"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/80 bg-gradient-to-r from-brand-50/85 via-canvas/45 to-surface px-5 py-3.5 sm:px-6">
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge variant={meta.variant}>{meta.label}</Badge>
                             <Badge
@@ -1174,161 +1288,171 @@ export function EmployeeDetailPage() {
                           </div>
                         </div>
 
-                        {copyErrorPlanId === rec.id && (
-                          <Alert variant="warning" className="no-print mt-3 py-2 text-xs">
-                            No se pudo copiar automáticamente al portapapeles en este navegador.
-                          </Alert>
-                        )}
+                        <div className="p-5 sm:p-6">
+                          {copyErrorPlanId === rec.id && (
+                            <Alert variant="warning" className="no-print mb-4 py-2 text-xs">
+                              No se pudo copiar automáticamente al portapapeles en este navegador.
+                            </Alert>
+                          )}
 
-                        {/* Resumen */}
-                        <p className="mt-3 text-sm leading-relaxed text-ink">
-                          {rec.resumen}
-                        </p>
+                          {/* Resumen */}
+                          <p className="text-sm leading-relaxed text-ink">
+                            {rec.resumen}
+                          </p>
 
-                        {/* Acciones sugeridas */}
-                        {rec.acciones.length > 0 && (
-                          <div className="mt-4 space-y-2.5">
-                            <h5 className="text-label text-muted">Acciones sugeridas</h5>
-                            <ul className="space-y-2.5">
-                              {rec.acciones.map((action, index) => (
-                                <li
-                                  key={`${rec.id}-${action.factor}-${index}`}
-                                  className="rounded-control border border-line bg-surface p-4"
-                                >
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span className="text-sm font-semibold text-ink">
-                                      {resolveActionFactorLabel(action.factor)}
+                          {/* Acciones sugeridas */}
+                          {rec.acciones.length > 0 && (
+                            <div className="mt-5 space-y-2.5">
+                              <h5 className="text-label text-muted">Acciones sugeridas</h5>
+                              <ul className="space-y-3">
+                                {rec.acciones.map((action, index) => (
+                                  <li
+                                    key={`${rec.id}-${action.factor}-${index}`}
+                                    className="flex items-start gap-3.5 rounded-xl border border-line/85 bg-canvas/35 p-4 transition-colors hover:border-brand/25 hover:bg-brand-50/30"
+                                  >
+                                    <span
+                                      aria-hidden="true"
+                                      className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold tabular-nums text-brand ring-1 ring-brand/15 dark:text-brand-300 dark:ring-brand-400/25"
+                                    >
+                                      {index + 1}
                                     </span>
-                                    <Badge variant={priorityBadgeVariant(action.prioridad)}>
-                                      Prioridad {action.prioridad}
-                                    </Badge>
-                                    <span className="text-xs font-medium text-muted">
-                                      Plazo: {action.plazo}
-                                    </span>
-                                  </div>
-                                  <p className="mt-1.5 text-sm text-ink">{action.accion}</p>
-                                  <p className="mt-1 text-xs leading-relaxed text-muted">
-                                    {action.justificacion}
-                                  </p>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-sm font-semibold text-ink">
+                                          {resolveActionFactorLabel(action.factor)}
+                                        </span>
+                                        <Badge variant={priorityBadgeVariant(action.prioridad)}>
+                                          Prioridad {action.prioridad}
+                                        </Badge>
+                                        <span className="rounded-full bg-surface px-2.5 py-0.5 text-xs font-medium text-muted ring-1 ring-line">
+                                          Plazo: {action.plazo}
+                                        </span>
+                                      </div>
+                                      <p className="mt-1.5 text-sm text-ink">{action.accion}</p>
+                                      <p className="mt-1 text-xs leading-relaxed text-muted">
+                                        {action.justificacion}
+                                      </p>
+                                    </div>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
 
-                        {/* Advertencias */}
-                        {rec.advertencias.length > 0 && (
-                          <Alert
-                            variant="info"
-                            role="note"
-                            title="Advertencias"
-                            className="mt-4"
-                          >
-                            <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-ink">
-                              {rec.advertencias.map((warning, idx) => (
-                                <li key={`${rec.id}-warn-${idx}`}>{warning}</li>
-                              ))}
-                            </ul>
-                          </Alert>
-                        )}
-
-                        {/* Comentario guardado (si existe) */}
-                        {rec.comment && (
-                          <div className="mt-3 rounded-control border border-brand/20 bg-brand-soft/45 px-3.5 py-2.5 text-xs text-ink">
-                            <span className="font-semibold text-brand">
-                              Comentario registrado:{" "}
-                            </span>
-                            <span>{rec.comment}</span>
-                          </div>
-                        )}
-
-                        {/* Seguimiento: comentario opcional + botones */}
-                        <div className="no-print mt-4 border-t border-line pt-4">
-                          <label
-                            htmlFor={commentInputId}
-                            className="block text-label text-ink"
-                          >
-                            Comentario opcional (máximo {MAX_COMMENT_LENGTH} caracteres)
-                          </label>
-                          <textarea
-                            id={commentInputId}
-                            rows={2}
-                            value={draft}
-                            disabled={isUpdating}
-                            onChange={(event) =>
-                              handleCommentChange(rec.id, event.target.value)
-                            }
-                            placeholder="Anota observaciones sobre la aplicación o descarte del plan…"
-                            className="mt-1.5 block w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
-                          />
-                          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span
-                              className={
-                                trimmedLen > MAX_COMMENT_LENGTH
-                                  ? "font-semibold tabular-nums text-risk-high"
-                                  : "tabular-nums text-muted"
-                              }
+                          {/* Advertencias */}
+                          {rec.advertencias.length > 0 && (
+                            <Alert
+                              variant="info"
+                              role="note"
+                              title="Advertencias"
+                              className="mt-4"
                             >
-                              {trimmedLen} / {MAX_COMMENT_LENGTH} caracteres
-                            </span>
-                            <span className="text-muted">
-                              Modelo: {rec.llm_model} · {rec.prompt_version}
-                            </span>
-                          </div>
-
-                          {commentValidationError && (
-                            <Alert variant="error" className="mt-2.5 py-2 text-xs">
-                              {commentValidationError}
+                              <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-ink">
+                                {rec.advertencias.map((warning, idx) => (
+                                  <li key={`${rec.id}-warn-${idx}`}>{warning}</li>
+                                ))}
+                              </ul>
                             </Alert>
                           )}
 
-                          {patchError && (
-                            <Alert variant="error" className="mt-2.5 py-2 text-xs">
-                              {patchError}
-                            </Alert>
+                          {/* Comentario guardado (si existe) */}
+                          {rec.comment && (
+                            <div className="mt-4 rounded-xl border border-brand/20 bg-brand-soft/50 px-4 py-3 text-xs text-ink dark:border-brand-400/25">
+                              <span className="font-semibold text-brand dark:text-brand-300">
+                                Comentario registrado:{" "}
+                              </span>
+                              <span>{rec.comment}</span>
+                            </div>
                           )}
 
-                          {patchSuccessMsg && (
-                            <Alert variant="success" className="mt-2.5 py-2 text-xs">
-                              {patchSuccessMsg}
-                            </Alert>
-                          )}
-
-                          <div className="mt-3 flex flex-wrap items-center gap-2">
-                            <Button
-                              variant={rec.status === "aplicado" ? "outline" : "primary"}
-                              size="sm"
-                              aria-pressed={rec.status === "aplicado"}
-                              loading={isUpdating}
-                              onClick={() => void handleUpdateRecommendation(rec, "aplicado")}
+                          {/* Seguimiento: comentario opcional + botones */}
+                          <div className="no-print mt-5 border-t border-line/80 pt-4">
+                            <label
+                              htmlFor={commentInputId}
+                              className="block text-label text-ink"
                             >
-                              {!isUpdating && rec.status === "aplicado" && (
-                                <Check
-                                  aria-hidden="true"
-                                  strokeWidth={1.75}
-                                  className="h-3.5 w-3.5 text-risk-low"
-                                />
-                              )}
-                              {isUpdating ? "Guardando…" : "Marcar como aplicado"}
-                            </Button>
-                            <Button
-                              variant={rec.status === "descartado" ? "outline" : "secondary"}
-                              size="sm"
-                              aria-pressed={rec.status === "descartado"}
+                              Comentario opcional (máximo {MAX_COMMENT_LENGTH} caracteres)
+                            </label>
+                            <textarea
+                              id={commentInputId}
+                              rows={2}
+                              value={draft}
                               disabled={isUpdating}
-                              onClick={() =>
-                                void handleUpdateRecommendation(rec, "descartado")
+                              onChange={(event) =>
+                                handleCommentChange(rec.id, event.target.value)
                               }
-                            >
-                              {rec.status === "descartado" && (
-                                <Check
-                                  aria-hidden="true"
-                                  strokeWidth={1.75}
-                                  className="h-3.5 w-3.5"
-                                />
-                              )}
-                              Descartar
-                            </Button>
+                              placeholder="Anota observaciones sobre la aplicación o descarte del plan…"
+                              className="mt-1.5 block w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/75 shadow-button transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
+                            />
+                            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <span
+                                className={
+                                  trimmedLen > MAX_COMMENT_LENGTH
+                                    ? "font-semibold tabular-nums text-risk-high"
+                                    : "tabular-nums text-muted"
+                                }
+                              >
+                                {trimmedLen} / {MAX_COMMENT_LENGTH} caracteres
+                              </span>
+                              <span className="text-muted">
+                                Modelo: {rec.llm_model} · {rec.prompt_version}
+                              </span>
+                            </div>
+
+                            {commentValidationError && (
+                              <Alert variant="error" className="mt-2.5 py-2 text-xs">
+                                {commentValidationError}
+                              </Alert>
+                            )}
+
+                            {patchError && (
+                              <Alert variant="error" className="mt-2.5 py-2 text-xs">
+                                {patchError}
+                              </Alert>
+                            )}
+
+                            {patchSuccessMsg && (
+                              <Alert variant="success" className="mt-2.5 py-2 text-xs">
+                                {patchSuccessMsg}
+                              </Alert>
+                            )}
+
+                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                              <Button
+                                variant={rec.status === "aplicado" ? "outline" : "primary"}
+                                size="sm"
+                                aria-pressed={rec.status === "aplicado"}
+                                loading={isUpdating}
+                                onClick={() => void handleUpdateRecommendation(rec, "aplicado")}
+                              >
+                                {!isUpdating && rec.status === "aplicado" && (
+                                  <Check
+                                    aria-hidden="true"
+                                    strokeWidth={1.75}
+                                    className="h-3.5 w-3.5 text-risk-low"
+                                  />
+                                )}
+                                {isUpdating ? "Guardando…" : "Marcar como aplicado"}
+                              </Button>
+                              <Button
+                                variant={rec.status === "descartado" ? "outline" : "secondary"}
+                                size="sm"
+                                aria-pressed={rec.status === "descartado"}
+                                disabled={isUpdating}
+                                onClick={() =>
+                                  void handleUpdateRecommendation(rec, "descartado")
+                                }
+                              >
+                                {rec.status === "descartado" && (
+                                  <Check
+                                    aria-hidden="true"
+                                    strokeWidth={1.75}
+                                    className="h-3.5 w-3.5"
+                                  />
+                                )}
+                                Descartar
+                              </Button>
+                            </div>
                           </div>
                         </div>
                       </Card>

@@ -29,17 +29,17 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "border border-transparent bg-brand text-brand-ink hover:bg-brand-hover",
+    "border border-brand-800/20 bg-gradient-to-b from-brand-600 to-brand-700 text-brand-ink shadow-button hover:from-brand-600 hover:to-brand-800 active:scale-[0.99] dark:border-brand-400/30 dark:from-brand-500 dark:to-brand-600 dark:hover:from-brand-400 dark:hover:to-brand-600",
   outline:
-    "border border-brand bg-surface text-brand hover:bg-brand-soft",
+    "border border-brand/35 bg-surface text-brand shadow-button hover:border-brand/60 hover:bg-brand-soft/75 active:scale-[0.99] dark:border-brand-400/40 dark:text-brand-300 dark:hover:border-brand-300/60 dark:hover:bg-brand-soft",
   secondary:
-    "border border-line bg-surface text-ink hover:border-brand/40 hover:bg-canvas",
+    "border border-line bg-surface text-ink shadow-button hover:border-brand/35 hover:bg-canvas active:scale-[0.99] dark:hover:border-brand-400/40",
   ghost:
     "border border-transparent bg-transparent text-ink hover:bg-canvas",
   link:
-    "border border-transparent bg-transparent text-brand underline-offset-4 hover:bg-brand-soft/75 hover:text-brand-hover hover:underline",
+    "border border-transparent bg-transparent text-brand underline-offset-4 hover:bg-brand-soft/75 hover:text-brand-hover hover:underline dark:text-brand-300 dark:hover:text-brand-200",
   danger:
-    "border border-transparent bg-risk-high text-white hover:bg-[#911c14]",
+    "border border-transparent bg-gradient-to-b from-risk-high to-[#991b1b] text-white shadow-button hover:from-[#a31f15] hover:to-[#7f1d1d] active:scale-[0.99] dark:from-[#dc2626] dark:to-[#b91c1c]",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -58,7 +58,7 @@ export function buttonClasses({
   className?: string;
 } = {}): string {
   return [
-    "inline-flex items-center justify-center rounded-control font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55",
+    "inline-flex items-center justify-center rounded-control font-medium transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-55",
     VARIANT_CLASSES[variant],
     SIZE_CLASSES[size],
     className,

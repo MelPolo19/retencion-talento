@@ -3,17 +3,58 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    color-scheme: light;
+    --color-canvas: 244 246 250;
+    --color-surface: 255 255 255;
+    --color-ink: 15 23 42;
+    --color-muted: 71 85 105;
+    --color-line: 226 232 240;
+    --color-brand-50: 239 244 251;
+    --color-brand-100: 224 235 248;
+    --color-brand-soft: 234 241 250;
+    --color-risk-high: 180 35 24;
+    --color-risk-high-soft: 254 243 242;
+    --color-risk-mid: 181 71 8;
+    --color-risk-mid-soft: 255 246 237;
+    --color-risk-low: 6 118 71;
+    --color-risk-low-soft: 236 253 243;
+    --color-shap-pos: 194 65 12;
+    --color-shap-neg: 29 79 145;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --color-canvas: 11 17 32;
+    --color-surface: 17 26 46;
+    --color-ink: 241 245 249;
+    --color-muted: 148 163 184;
+    --color-line: 35 49 79;
+    --color-brand-50: 21 35 63;
+    --color-brand-100: 30 50 88;
+    --color-brand-soft: 26 44 78;
+    --color-risk-high: 248 113 113;
+    --color-risk-high-soft: 69 22 27;
+    --color-risk-mid: 251 191 36;
+    --color-risk-mid-soft: 66 42 14;
+    --color-risk-low: 52 211 153;
+    --color-risk-low-soft: 12 53 41;
+    --color-shap-pos: 251 146 60;
+    --color-shap-neg: 96 165 250;
+  }
+
   html {
     font-size: 16px;
+    scroll-behavior: smooth;
   }
 
   body {
-    @apply bg-canvas text-ink font-sans text-[0.9375rem] leading-relaxed antialiased;
+    @apply bg-canvas text-ink font-sans text-[0.9375rem] leading-relaxed antialiased transition-colors duration-200 selection:bg-brand-100 selection:text-ink;
   }
 
   /* Los títulos principales de página heredan la familia serif */
   main h2 {
-    @apply font-serif tracking-[-0.01em];
+    @apply font-serif tracking-[-0.015em];
   }
 
   a:focus-visible,
@@ -22,8 +63,66 @@
   select:focus-visible,
   textarea:focus-visible,
   [tabindex]:focus-visible {
-    @apply outline outline-[3px] outline-offset-2 outline-brand-focus;
+    @apply outline-none ring-2 ring-brand-focus ring-offset-2 ring-offset-surface;
   }
+}
+
+@keyframes fadeInSurface {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes kpiEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-surface-in {
+  animation: fadeInSurface 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.stagger-kpi > * {
+  animation: kpiEnter 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.stagger-kpi > *:nth-child(1) {
+  animation-delay: 0ms;
+}
+.stagger-kpi > *:nth-child(2) {
+  animation-delay: 50ms;
+}
+.stagger-kpi > *:nth-child(3) {
+  animation-delay: 100ms;
+}
+.stagger-kpi > *:nth-child(4) {
+  animation-delay: 150ms;
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-toast-in {
+  animation: toastIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -18,6 +18,7 @@ import {
   PageHeader,
   PasswordInput,
   Spinner,
+  useToast,
 } from "../components/ui";
 import { formatRoleLabel } from "../utils/format";
 
@@ -81,8 +82,20 @@ function getRoleDisplay(role: UserResponse["role"]): string {
   return String(role);
 }
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) {
+    return "U";
+  }
+  if (parts.length === 1) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export function UsersPage() {
   const { user: currentUser, updateUserName } = useAuth();
+  const { showToast } = useToast();
   const currentUserEmail = currentUser?.email.trim().toLowerCase() ?? null;
 
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
@@ -271,6 +284,7 @@ export function UsersPage() {
       setEmail("");
       setRole("rrhh");
       setCreatedUser(created);
+      showToast(`Usuario ${created.name} creado correctamente.`, "success");
       await loadUsers();
     } catch (error) {
       if (isAbortError(error) || controller.signal.aborted) {
@@ -320,6 +334,12 @@ export function UsersPage() {
         prev.map((item) => (item.id === updated.id ? updated : item)),
       );
       setConfirmingDeactivateId((prev) => (prev === targetUser.id ? null : prev));
+      showToast(
+        updated.active
+          ? `Cuenta de ${updated.name} activada.`
+          : `Cuenta de ${updated.name} desactivada.`,
+        "info",
+      );
     } catch (error) {
       if (isAbortError(error) || controller.signal.aborted) {
         return;
@@ -427,7 +447,9 @@ export function UsersPage() {
         updateUserName(updated.name);
       }
       setEditingUserId(null);
-      setEditSuccess(`Usuario ${updated.name} actualizado correctamente.`);
+      const editMsg = `Usuario ${updated.name} actualizado correctamente.`;
+      setEditSuccess(editMsg);
+      showToast(editMsg, "success");
     } catch (error) {
       if (isAbortError(error) || controller.signal.aborted) {
         return;
@@ -524,6 +546,7 @@ export function UsersPage() {
       setResetSuccess(
         `Contraseña restablecida para ${updated.name}. Compártela por un canal seguro.`,
       );
+      showToast(`Contraseña restablecida para ${updated.name}.`, "success");
     } catch (error) {
       if (isAbortError(error) || controller.signal.aborted) {
         return;
@@ -667,7 +690,12 @@ export function UsersPage() {
       </Card>
 
       {/* Tabla de usuarios */}
-      <Card as="section" padding="none" aria-labelledby="users-list-heading">
+      <Card
+        as="section"
+        padding="none"
+        aria-labelledby="users-list-heading"
+        className="overflow-hidden"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
           <div>
             <h3 id="users-list-heading" className="text-section-title text-ink">
@@ -781,8 +809,16 @@ export function UsersPage() {
                       key={user.id}
                       className="transition-colors hover:bg-canvas/70"
                     >
-                      <td className="px-4 py-3.5 font-semibold text-ink sm:px-5">
-                        {user.name}
+                      <td className="px-4 py-3.5 sm:px-5">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            aria-hidden="true"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand ring-1 ring-brand/15 dark:text-brand-300 dark:ring-brand-400/25"
+                          >
+                            {getInitials(user.name)}
+                          </span>
+                          <span className="font-semibold text-ink">{user.name}</span>
+                        </div>
                       </td>
                       <td className="px-4 py-3.5 text-ink sm:px-5">{user.email}</td>
                       <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
