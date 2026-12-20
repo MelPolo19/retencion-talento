@@ -71,6 +71,8 @@ export interface DatasetListItem {
   filename: string;
   rows: number;
   created_at: string;
+  predicted?: boolean;
+  at_risk_count?: number | null;
 }
 
 export interface PredictionResponse {
@@ -104,6 +106,8 @@ export interface RiskFactor {
 export interface EmployeeRiskDetailResponse {
   employee_id: number;
   dataset_id: number;
+  department?: string | null;
+  job_role?: string | null;
   probability: number;
   threshold: number;
   at_risk: boolean;

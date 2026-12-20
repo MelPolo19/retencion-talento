@@ -423,8 +423,53 @@ class TestDatasetQueries:
         # d2 debe aparecer antes que d1 (más reciente primero)
         assert datasets[0]["filename"] == "d2.csv"
         assert datasets[0]["rows"] == 2
+        assert datasets[0]["predicted"] is False
+        assert datasets[0]["at_risk_count"] is None
         assert datasets[1]["filename"] == "d1.csv"
         assert datasets[1]["rows"] == 1
+        assert datasets[1]["predicted"] is False
+        assert datasets[1]["at_risk_count"] is None
+
+    def test_get_datasets_incluye_estado_evaluada_y_conteo_riesgo(self, client, auth_headers, db_session):
+        """GET /datasets reporta predicted=True y at_risk_count cuando existen predicciones."""
+        csv_1 = build_csv_str(ALL_VALID_COLUMNS, [make_valid_row(101), make_valid_row(102)])
+        post_resp = client.post(
+            "/api/v1/datasets",
+            files={"file": ("evaluada.csv", csv_1, "text/csv")},
+            headers=auth_headers,
+        )
+        assert post_resp.status_code == 201
+        ds_id = post_resp.json()["id"]
+
+        emps = db_session.query(Employee).filter(Employee.dataset_id == ds_id).all()
+        db_session.add_all(
+            [
+                Prediction(
+                    employee_pk=emps[0].id,
+                    dataset_id=ds_id,
+                    probability=0.52,
+                    at_risk=True,
+                    threshold=0.19,
+                    model_version="1",
+                ),
+                Prediction(
+                    employee_pk=emps[1].id,
+                    dataset_id=ds_id,
+                    probability=0.07,
+                    at_risk=False,
+                    threshold=0.19,
+                    model_version="1",
+                ),
+            ]
+        )
+        db_session.commit()
+
+        r = client.get("/api/v1/datasets", headers=auth_headers)
+        assert r.status_code == 200
+        item = r.json()[0]
+        assert item["id"] == ds_id
+        assert item["predicted"] is True
+        assert item["at_risk_count"] == 1
 
     def test_get_dataset_employees(self, client, auth_headers):
         """GET /datasets/{id}/employees devuelve los empleados de esa carga."""

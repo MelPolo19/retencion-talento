@@ -431,6 +431,8 @@ class TestEmployeeRiskDetail:
         # Contrato exacto docs/api.md §3
         assert data["employee_id"] == 101
         assert data["dataset_id"] == dataset_con_empleados
+        assert data["department"] == "Sales"
+        assert data["job_role"] == "Sales Executive"
         assert isinstance(data["probability"], float)
         assert isinstance(data["threshold"], float)
         assert isinstance(data["at_risk"], bool)

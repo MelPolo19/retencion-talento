@@ -580,4 +580,19 @@ describe("EmployeeDetailPage", () => {
     });
     expect(screen.queryByText("Resumen del plan descartado.")).not.toBeInTheDocument();
   });
+
+  it("muestra departamento y puesto en el encabezado cuando los devuelve la API", async () => {
+    vi.spyOn(api, "getEmployeeRisk").mockResolvedValueOnce({
+      ...SAMPLE_RISK_DETAIL,
+      department: "Sales",
+      job_role: "Sales Executive",
+    });
+    vi.spyOn(api, "listRecommendations").mockResolvedValueOnce([]);
+
+    renderEmployeeDetailPage();
+
+    expect(
+      await screen.findByText(/Sales · Sales Executive · Carga #7 · Modelo v1/),
+    ).toBeInTheDocument();
+  });
 });

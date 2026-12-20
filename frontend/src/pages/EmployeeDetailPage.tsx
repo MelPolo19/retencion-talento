@@ -804,9 +804,14 @@ export function EmployeeDetailPage() {
         }
         description={
           datasetId !== null
-            ? `Carga #${datasetId}${
-                formattedModelVersion ? ` · Modelo ${formattedModelVersion}` : ""
-              }`
+            ? [
+                riskDetail?.department?.trim(),
+                riskDetail?.job_role?.trim(),
+                `Carga #${datasetId}`,
+                formattedModelVersion ? `Modelo ${formattedModelVersion}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")
             : undefined
         }
       />

@@ -112,6 +112,8 @@ class DatasetListItem(BaseModel):
     filename: str
     rows: int
     created_at: datetime
+    predicted: bool = False
+    at_risk_count: Optional[int] = None
 
     model_config = {"from_attributes": True}
 
@@ -150,6 +152,8 @@ class FactorItem(BaseModel):
 class EmployeeRiskDetailResponse(BaseModel):
     employee_id: int
     dataset_id: int
+    department: Optional[str] = None
+    job_role: Optional[str] = None
     probability: float
     threshold: float
     at_risk: bool

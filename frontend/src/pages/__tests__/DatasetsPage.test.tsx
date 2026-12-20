@@ -288,4 +288,66 @@ describe("DatasetsPage", () => {
     });
     expect(screen.getByText("vigente.csv")).toBeInTheDocument();
   });
+
+  it("muestra estado Evaluada/Pendiente con conteo en riesgo y permite descargar la plantilla CSV sin columnas sensibles", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listDatasets").mockResolvedValueOnce([
+      {
+        id: 20,
+        filename: "evaluada.csv",
+        rows: 50,
+        created_at: "2026-12-02T10:00:00Z",
+        predicted: true,
+        at_risk_count: 14,
+      },
+      {
+        id: 21,
+        filename: "pendiente.csv",
+        rows: 30,
+        created_at: "2026-12-01T10:00:00Z",
+        predicted: false,
+        at_risk_count: null,
+      },
+    ]);
+
+    const createObjectUrlMock = vi.fn().mockReturnValue("blob:template");
+    const revokeObjectUrlMock = vi.fn();
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: createObjectUrlMock,
+      revokeObjectURL: revokeObjectUrlMock,
+    });
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    try {
+      renderDatasetsPage();
+      await screen.findByText("evaluada.csv");
+
+      expect(screen.getByText("Evaluada")).toBeInTheDocument();
+      expect(screen.getByText("14 en riesgo")).toBeInTheDocument();
+      expect(screen.getByText("Pendiente")).toBeInTheDocument();
+
+      await user.click(
+        screen.getByRole("button", { name: "Descargar plantilla CSV" }),
+      );
+      expect(createObjectUrlMock).toHaveBeenCalledTimes(1);
+      const blob = createObjectUrlMock.mock.calls[0][0] as Blob;
+      const text = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ""));
+        reader.readAsText(blob);
+      });
+      expect(text).toContain("EmployeeNumber");
+      expect(text).toContain("OverTime");
+      expect(text).not.toContain("Age");
+      expect(text).not.toContain("Gender");
+      expect(text).not.toContain("MaritalStatus");
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+      expect(revokeObjectUrlMock).toHaveBeenCalledWith("blob:template");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
