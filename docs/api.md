@@ -83,6 +83,11 @@ Si aún no se ejecutó `POST /datasets/{id}/predict` para la carga, `probability
 `factors` son los 5 factores SHAP (formato de `retencion.models.explain.top_factors`) más el campo `actionable`
 (ver §5). `impacto` está en puntos de probabilidad (0.1432 = +14.3 puntos).
 
+El cálculo SHAP (`KernelExplainer`) es **determinista**: fija localmente la semilla por fila (`seed=42`, guardando y
+restaurando el estado global de NumPy) con `nsamples=500`. Así, la misma entrada produce siempre el mismo top-5 y los
+mismos valores de impacto en `GET /employees/{id}/risk`, `POST /employees/{id}/recommendation` y
+`GET /datasets/{id}/export/risk.csv`.
+
 ## 4. Plan de retención con LLM (HU16–HU18)
 
 Los tres endpoints requieren el rol `rrhh` o `admin`. En las rutas por empleado, `employee_id` es el

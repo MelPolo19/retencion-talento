@@ -109,12 +109,22 @@ class FactorFinding:
 
 
 @dataclass(frozen=True)
+class FailedPlanAttempt:
+    """Registro saneado de un intento fallido de POST /employees/{id}/recommendation."""
+
+    employee_id: int
+    status_code: int | str
+    detail: str
+
+
+@dataclass(frozen=True)
 class PlanQualityResult:
     """Resultado de las verificaciones de calidad sobre un plan generado.
 
     Solo (a), (b), (c), (d1), (e) y (f) cuentan para `is_valid`.
     (d2) es informativa: verifica si cada factor aparece en el top-5 mostrado
-    por GET /employees/{id}/risk (SHAP KernelExplainer puede variar entre llamadas).
+    por GET /employees/{id}/risk (diferencia entre dos cálculos SHAP independientes,
+    verificada como determinista).
     """
 
     nivel_riesgo_ok: bool
@@ -364,11 +374,9 @@ def verify_plan_quality(
     Regla real del backend (`retencion.llm.generate.build_entrada` +
     `retencion.llm.validate.check_semantics`): cada acción debe usar una variable
     accionable presente en los 5 factores SHAP calculados durante POST /recommendation.
-    Como `GET /employees/{id}/risk` ejecuta otra llamada independiente de SHAP
-    KernelExplainer (muestreo estocástico con nsamples=300), el 5.º factor puede
-    variar entre llamadas. Por eso:
-      - (d1) verifica pertenencia a `ACTIONABLE_VARIABLES` de docs/api.md (cuenta para plan válido).
-      - (d2) verifica presencia en el top-5 mostrado por GET /employees/{id}/risk (informativa).
+    (d1) verifica pertenencia a `ACTIONABLE_VARIABLES` de docs/api.md (cuenta para plan válido).
+    (d2) compara contra el top-5 devuelto por GET /employees/{id}/risk (diferencia entre dos
+    cálculos SHAP independientes; cálculo verificado como determinista).
     """
     # (a) nivel_riesgo coherente con probabilidad y umbral
     expected = expected_nivel_riesgo(probability, threshold)
@@ -429,8 +437,7 @@ def verify_plan_quality(
                 if is_valid_actionable:
                     motivo = (
                         "acción sobre un factor fuera del top-5 mostrado por GET /employees/{id}/risk "
-                        "(variable accionable válida; diferencia atribuible a variación muestral de "
-                        "SHAP KernelExplainer entre llamadas)"
+                        "(variable accionable válida; diferencia entre dos cálculos SHAP independientes)"
                     )
                 else:
                     motivo = (
@@ -512,6 +519,92 @@ def summarize_plan_quality(results: Sequence[PlanQualityResult]) -> dict[str, An
     }
 
 
+_SECRET_REDACTION_PATTERN = re.compile(
+    r"(?:Bearer\s+[A-Za-z0-9._\-]+|AIza[0-9A-Za-z_\-]{10,}|sk-[A-Za-z0-9_\-]{10,}|(?:api[_-]?key|token|password|secret)\s*[=:]\s*\S+)",
+    re.IGNORECASE,
+)
+
+
+def sanitize_error_detail(message: str, max_len: int = 200) -> str:
+    """Limpia un mensaje de error de la API para el informe Markdown sin claves ni datos sensibles."""
+    cleaned = " ".join(str(message).split())
+    cleaned = _SECRET_REDACTION_PATTERN.sub("[redactado]", cleaned)
+    cleaned = _SENSITIVE_PATTERN.sub("[redactado]", cleaned)
+    cleaned = cleaned.replace("|", "/")
+    if not cleaned:
+        return "Sin detalle en la respuesta"
+    if len(cleaned) > max_len:
+        return cleaned[: max_len - 1].rstrip() + "…"
+    return cleaned
+
+
+def extract_error_detail(response: Any | None, error_kind: str | None = None) -> str:
+    """Extrae el campo detail/message de una respuesta HTTP fallida o describe el fallo de red."""
+    if error_kind == "timeout":
+        return f"Tiempo de espera agotado (> {int(REQUEST_TIMEOUT_SECONDS)} s)"
+    if error_kind is not None:
+        return sanitize_error_detail(f"Error de red ({error_kind})")
+    if response is None:
+        return "Sin respuesta del servidor"
+
+    payload: Any = None
+    try:
+        payload = response.json()
+    except Exception:
+        payload = None
+
+    if isinstance(payload, Mapping):
+        detail = payload.get("detail")
+        if isinstance(detail, str) and detail.strip():
+            return sanitize_error_detail(detail)
+        if isinstance(detail, list) and detail:
+            parts: list[str] = []
+            for item in detail[:3]:
+                if isinstance(item, Mapping):
+                    msg = item.get("msg")
+                    loc = item.get("loc")
+                    loc_str = ".".join(str(p) for p in loc) if isinstance(loc, list) else ""
+                    if isinstance(msg, str) and msg.strip():
+                        parts.append(f"{loc_str}: {msg.strip()}" if loc_str else msg.strip())
+                elif isinstance(item, str) and item.strip():
+                    parts.append(item.strip())
+            if parts:
+                return sanitize_error_detail("; ".join(parts))
+        for key in ("message", "error"):
+            value = payload.get(key)
+            if isinstance(value, str) and value.strip():
+                return sanitize_error_detail(value)
+
+    return "Sin detalle en la respuesta"
+
+
+def record_failed_plan_attempt(
+    employee_id: int,
+    response: Any | None,
+    error_kind: str | None = None,
+) -> FailedPlanAttempt | None:
+    """Construye un `FailedPlanAttempt` si el intento de POST /recommendation no devolvió 201."""
+    if error_kind == "timeout":
+        return FailedPlanAttempt(
+            employee_id=employee_id,
+            status_code="timeout",
+            detail=extract_error_detail(None, "timeout"),
+        )
+    if error_kind is not None or response is None:
+        return FailedPlanAttempt(
+            employee_id=employee_id,
+            status_code="error_red",
+            detail=extract_error_detail(response, error_kind or "RequestError"),
+        )
+    if int(response.status_code) == 201:
+        return None
+    return FailedPlanAttempt(
+        employee_id=employee_id,
+        status_code=int(response.status_code),
+        detail=extract_error_detail(response, None),
+    )
+
+
 def summarize_plan_status_codes(status_codes: Sequence[int | str]) -> dict[str, Any]:
     """Resume los códigos de respuesta (201, 409, 422, 502, 503), timeouts y tasa de éxito."""
     counts: dict[str, int] = {str(code): 0 for code in TRACKED_PLAN_STATUS_CODES}
@@ -549,6 +642,7 @@ def render_markdown_report(
     plan_status_summary: Mapping[str, Any],
     plan_quality_summary: Mapping[str, Any],
     evaluated_plans: Sequence[EvaluatedPlan],
+    failed_plan_attempts: Sequence[FailedPlanAttempt] = (),
     solo_evaluar: bool = False,
     repeticiones: int = DEFAULT_REPETICIONES,
     rep_rapidas: int = DEFAULT_REP_RAPIDAS,
@@ -651,6 +745,25 @@ def render_markdown_report(
             f"**Tasa de éxito (201 / intentos):** {tasa_exito:.1f}% ({counts.get('201', 0)}/{total_attempts})",
         ])
 
+    if not solo_evaluar or failed_plan_attempts:
+        lines.extend([
+            "",
+            "### Intentos fallidos",
+            "",
+        ])
+        if failed_plan_attempts:
+            lines.extend([
+                "| employee_id | Código HTTP | Detalle / mensaje de error |",
+                "|---:|:---:|---|",
+            ])
+            for attempt in failed_plan_attempts:
+                safe_detail = sanitize_error_detail(attempt.detail)
+                lines.append(
+                    f"| {attempt.employee_id} | {attempt.status_code} | {safe_detail} |"
+                )
+        else:
+            lines.append("No se registraron intentos fallidos.")
+
     lines.extend([
         "",
         "## 4. Calidad de los planes generados",
@@ -712,7 +825,7 @@ def render_markdown_report(
             )
         lines.append("")
         lines.append(
-            "_* `(d2)` es una verificación informativa (\"acción sobre un factor fuera del top-5 mostrado\") y no cuenta para invalidar el plan._"
+            "_* `(d2)` es una verificación informativa (\"acción sobre un factor fuera del top-5 mostrado\"; diferencia entre dos cálculos SHAP independientes, verificada como determinista) y no cuenta para invalidar el plan._"
         )
 
     # Observaciones detalladas para planes con hallazgos en (d1) o (d2)
@@ -1260,6 +1373,7 @@ def run_benchmark(args: argparse.Namespace) -> int:
 
         plan_times: list[float] = []
         plan_status_codes: list[int | str] = []
+        failed_plan_attempts: list[FailedPlanAttempt] = []
         evaluated_plans: list[EvaluatedPlan] = []
         plans_csv_text: str | None = None
 
@@ -1281,15 +1395,22 @@ def run_benchmark(args: argparse.Namespace) -> int:
                     headers=auth_headers,
                 )
 
+                failed = record_failed_plan_attempt(emp_id, resp, err)
                 if err == "timeout":
                     plan_status_codes.append("timeout")
+                    if failed is not None:
+                        failed_plan_attempts.append(failed)
                     continue
                 if err is not None or resp is None:
                     plan_status_codes.append("error_red")
+                    if failed is not None:
+                        failed_plan_attempts.append(failed)
                     continue
 
                 plan_status_codes.append(resp.status_code)
                 if resp.status_code != 201:
+                    if failed is not None:
+                        failed_plan_attempts.append(failed)
                     continue
 
                 if elapsed_ms is not None:
@@ -1426,6 +1547,7 @@ def run_benchmark(args: argparse.Namespace) -> int:
         plan_status_summary=plan_status_summary,
         plan_quality_summary=plan_quality_summary,
         evaluated_plans=evaluated_plans,
+        failed_plan_attempts=failed_plan_attempts,
         solo_evaluar=args.solo_evaluar,
         repeticiones=args.repeticiones,
         rep_rapidas=args.rep_rapidas,

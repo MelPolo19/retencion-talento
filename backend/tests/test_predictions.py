@@ -450,6 +450,89 @@ class TestEmployeeRiskDetail:
             assert f["variable"] not in {"Age", "Gender", "MaritalStatus"}
             assert f["factor"] not in {"Edad", "Género", "Estado civil"}
 
+    def test_risk_misma_entrada_mismo_resultado_y_coincide_con_recommendation(
+        self, client, auth_headers, dataset_con_empleados, db_session, toy_predictor
+    ):
+        """
+        Verifica determinismo SHAP:
+        1) Dos llamadas seguidas a GET /employees/{id}/risk devuelven exactamente los mismos factores.
+        2) POST /employees/{id}/recommendation recibe exactamente los mismos factores SHAP que GET /risk.
+        """
+        import json
+        from backend.app.llm_dep import get_llm_client
+        from backend.app.models import Recommendation
+        from retencion.llm.client import FakeLLM
+
+        # Elegir un empleado en riesgo con al menos un factor accionable
+        r_pred = client.post(
+            f"/api/v1/datasets/{dataset_con_empleados}/predict",
+            headers=auth_headers,
+        )
+        assert r_pred.status_code == 200
+
+        # Ajustar umbral temporalmente si hiciera falta garantizar at_risk=True en datos sintéticos
+        emp_id = 101
+        r1 = client.get(
+            f"/api/v1/employees/{emp_id}/risk?dataset_id={dataset_con_empleados}",
+            headers=auth_headers,
+        )
+        r2 = client.get(
+            f"/api/v1/employees/{emp_id}/risk?dataset_id={dataset_con_empleados}",
+            headers=auth_headers,
+        )
+        assert r1.status_code == 200 and r2.status_code == 200
+        d1, d2 = r1.json(), r2.json()
+        assert d1 == d2
+
+        accionable = next((f for f in d1["factors"] if f["actionable"]), None)
+        assert accionable is not None, "Se esperaba al menos un factor accionable en el top-5"
+
+        plan_json = json.dumps(
+            {
+                "resumen": "El colaborador presenta factores de riesgo prioritarios a atender.",
+                "acciones": [
+                    {
+                        "factor": accionable["variable"],
+                        "accion": "Revisar este factor con el líder directo y acordar ajustes.",
+                        "prioridad": "alta",
+                        "plazo": "30 dias",
+                        "justificacion": "Es uno de los factores principales detectados en el análisis.",
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        )
+
+        orig_threshold = toy_predictor.threshold
+        toy_predictor.threshold = 0.0
+        app.dependency_overrides[get_llm_client] = lambda: FakeLLM([plan_json])
+        try:
+            r_rec = client.post(
+                f"/api/v1/employees/{emp_id}/recommendation?dataset_id={dataset_con_empleados}",
+                headers=auth_headers,
+            )
+            assert r_rec.status_code == 201
+            rec_id = r_rec.json()["id"]
+        finally:
+            toy_predictor.threshold = orig_threshold
+            app.dependency_overrides.pop(get_llm_client, None)
+
+        rec = db_session.get(Recommendation, rec_id)
+        assert rec is not None
+        snapshot_factors = rec.input_snapshot["factores"]
+        expected_factors = [
+            {
+                "variable": f["variable"],
+                "nombre": f["factor"],
+                "valor_actual": f["valor"],
+                "efecto": f["direccion"],
+                "impacto_puntos": round(f["impacto"] * 100, 1),
+                "accionable": f["actionable"],
+            }
+            for f in d1["factors"]
+        ]
+        assert snapshot_factors == expected_factors
+
 
 # ---------------------------------------------------------------------------
 # 5. GET /model/info

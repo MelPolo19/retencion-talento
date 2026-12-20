@@ -352,8 +352,8 @@ export function EmployeesPage() {
           className="flex items-center gap-2 rounded-control border border-line bg-canvas px-4 py-2.5 text-xs text-muted"
         >
           <Spinner size="sm" className="text-brand" />
-          Generando el reporte con los factores SHAP de cada empleado. Puede tardar hasta 30
-          segundos.
+          Generando el reporte con los factores SHAP de cada empleado. Puede tardar hasta un
+          minuto.
         </p>
       )}
 

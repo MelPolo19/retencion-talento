@@ -436,7 +436,7 @@ describe("EmployeesPage", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
     const expectedNotice =
-      "Generando el reporte con los factores SHAP de cada empleado. Puede tardar hasta 30 segundos.";
+      "Generando el reporte con los factores SHAP de cada empleado. Puede tardar hasta un minuto.";
 
     try {
       renderEmployeesPage("/datasets/7/employees");

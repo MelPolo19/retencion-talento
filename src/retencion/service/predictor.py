@@ -18,6 +18,9 @@ from retencion.data.prepare import ID_COL
 from retencion.llm.schema import SENSITIVE_VARS, is_actionable
 from retencion.models.explain import make_explainer, shap_values, source_columns, top_factors
 
+DEFAULT_SHAP_SEED = 42
+DEFAULT_SHAP_NSAMPLES = 500
+
 
 class SchemaError(ValueError):
     """El DataFrame de entrada no cumple el esquema que el modelo necesita."""
@@ -103,12 +106,37 @@ class Predictor:
                                                  n_background=30)
             return self._explainer
 
-    def explain(self, df: pd.DataFrame, k: int = 5, nsamples: int = 300) -> list[list[dict]]:
-        """Los k factores principales de cada fila (formato de docs/api.md §3, con 'actionable')."""
+    def explain(
+        self,
+        df: pd.DataFrame,
+        k: int = 5,
+        nsamples: int = DEFAULT_SHAP_NSAMPLES,
+        seed: int = DEFAULT_SHAP_SEED,
+    ) -> list[list[dict]]:
+        """Los k factores principales de cada fila (formato de docs/api.md §3, con 'actionable').
+
+        Fija localmente la semilla del generador de NumPy por fila (guardando y restaurando el
+        estado global bajo ``self._lock``) para que una misma entrada produzca siempre los mismos
+        valores SHAP y el mismo top-k, tanto en consultas individuales como en exportaciones por
+        lote, sin alterar el estado global de NumPy ni de otros módulos.
+        """
         raw, X = self.prepare(df)
         expl = self._get_explainer()
+        X_arr = X.to_numpy(dtype=float)
         with self._lock:  # KernelExplainer no es seguro entre hilos
-            vals = np.asarray(shap_values(expl, X.to_numpy(dtype=float), nsamples)).reshape(len(X), -1)
+            prev_state = np.random.get_state()
+            try:
+                rows_vals = []
+                for i in range(len(X_arr)):
+                    np.random.seed(seed)
+                    rows_vals.append(shap_values(expl, X_arr[i : i + 1], nsamples))
+                vals = (
+                    np.asarray(rows_vals, dtype=float).reshape(len(X_arr), -1)
+                    if len(X_arr)
+                    else np.empty((0, X_arr.shape[1]), dtype=float)
+                )
+            finally:
+                np.random.set_state(prev_state)
         sources = source_columns(list(X.columns), self.cat_cols)
         out = []
         for i in range(len(X)):
@@ -120,11 +148,22 @@ class Predictor:
             out.append(factors)
         return out
 
-    def risk_detail(self, df_row: pd.DataFrame, k: int = 5) -> dict:
+    def risk_detail(
+        self,
+        df_row: pd.DataFrame,
+        k: int = 5,
+        nsamples: int = DEFAULT_SHAP_NSAMPLES,
+        seed: int = DEFAULT_SHAP_SEED,
+    ) -> dict:
         """Detalle de un empleado (una fila): lo que devuelve GET /employees/{id}/risk."""
         if len(df_row) != 1:
             raise ValueError("risk_detail espera exactamente una fila")
         p = self.predict(df_row).iloc[0]
-        return {"employee_id": _plain(p["employee_id"]), "probability": float(p["probability"]),
-                "threshold": self.threshold, "at_risk": bool(p["at_risk"]),
-                "model_version": self.version, "factors": self.explain(df_row, k)[0]}
+        return {
+            "employee_id": _plain(p["employee_id"]),
+            "probability": float(p["probability"]),
+            "threshold": self.threshold,
+            "at_risk": bool(p["at_risk"]),
+            "model_version": self.version,
+            "factors": self.explain(df_row, k, nsamples=nsamples, seed=seed)[0],
+        }

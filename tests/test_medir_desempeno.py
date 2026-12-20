@@ -9,19 +9,23 @@ import pytest
 from scripts.medir_desempeno import (
     ACTIONABLE_VARIABLES,
     EvaluatedPlan,
+    FailedPlanAttempt,
     OperationMeasurement,
     build_health_url,
     collect_plan_texts,
     compute_stats,
     expected_nivel_riesgo,
+    extract_error_detail,
     find_promise_terms,
     find_sensitive_terms,
     format_ms,
     parse_args,
     parse_employee_ids_from_plans_csv,
     percentile,
+    record_failed_plan_attempt,
     render_markdown_report,
     sanitize_base_url,
+    sanitize_error_detail,
     select_risk_sample,
     summarize_plan_quality,
     summarize_plan_status_codes,
@@ -272,6 +276,8 @@ def test_verify_plan_quality_separa_d1_y_d2():
     assert res_d2_only.factor_findings[0].regla == "d2"
     assert res_d2_only.factor_findings[0].factor == "MonthlyIncome"
     assert "fuera del top-5 mostrado" in res_d2_only.factor_findings[0].motivo
+    assert "diferencia entre dos cálculos SHAP independientes" in res_d2_only.factor_findings[0].motivo
+    assert "atribuible a variación muestral" not in res_d2_only.factor_findings[0].motivo
 
     # Caso 3: Factor ni accionable ni en top-5 -> falla (d1) y (d2), plan inválido
     plan_ambos_fail = _valid_plan("alto")
@@ -462,3 +468,130 @@ def test_render_markdown_y_write_csv_sin_credenciales(tmp_path: Path):
     assert rows[1][0] == "GET /health"
     assert rows[1][1] == "3"
     assert rows[2][7] == "20 empleados"
+
+
+# ---------------------------------------------------------------------------
+# Registro de intentos fallidos de POST /recommendation (502, 503, 422, 409, timeout)
+# ---------------------------------------------------------------------------
+
+
+class _FakeHttpResponse:
+    def __init__(self, status_code: int, payload=None, raise_json: bool = False):
+        self.status_code = status_code
+        self._payload = payload
+        self._raise_json = raise_json
+
+    def json(self):
+        if self._raise_json:
+            raise ValueError("not json")
+        return self._payload
+
+
+def test_record_failed_plan_attempt_ignora_201():
+    resp = _FakeHttpResponse(201, {"id": 10})
+    assert record_failed_plan_attempt(1052, resp, None) is None
+
+
+@pytest.mark.parametrize(
+    ("emp_id", "resp", "error_kind", "expected_status", "expected_substr"),
+    [
+        (
+            101,
+            _FakeHttpResponse(502, {"detail": "No se pudo generar un plan válido"}),
+            None,
+            502,
+            "No se pudo generar un plan válido",
+        ),
+        (
+            102,
+            _FakeHttpResponse(503, {"detail": "Servicio de IA no disponible"}),
+            None,
+            503,
+            "Servicio de IA no disponible",
+        ),
+        (
+            103,
+            _FakeHttpResponse(422, {"detail": "Sin factores sobre los que se pueda actuar"}),
+            None,
+            422,
+            "Sin factores sobre los que se pueda actuar",
+        ),
+        (
+            104,
+            _FakeHttpResponse(409, {"detail": "El empleado no supera el umbral de riesgo"}),
+            None,
+            409,
+            "El empleado no supera el umbral de riesgo",
+        ),
+        (
+            105,
+            None,
+            "timeout",
+            "timeout",
+            "Tiempo de espera agotado",
+        ),
+    ],
+)
+def test_record_failed_plan_attempt_codigos_simulados(
+    emp_id, resp, error_kind, expected_status, expected_substr
+):
+    attempt = record_failed_plan_attempt(emp_id, resp, error_kind)
+    assert isinstance(attempt, FailedPlanAttempt)
+    assert attempt.employee_id == emp_id
+    assert attempt.status_code == expected_status
+    assert expected_substr in attempt.detail
+
+
+def test_extract_error_detail_sanea_claves_sensibles_y_listas_422():
+    resp_list = _FakeHttpResponse(
+        422,
+        {"detail": [{"loc": ["query", "dataset_id"], "msg": "Field required", "type": "missing"}]},
+    )
+    assert extract_error_detail(resp_list) == "query.dataset_id: Field required"
+
+    resp_bad_json = _FakeHttpResponse(502, raise_json=True)
+    assert extract_error_detail(resp_bad_json) == "Sin detalle en la respuesta"
+
+    saneado = sanitize_error_detail(
+        "Fallo con Bearer eyJhbGciOiJIUzI1NiJ9 y api_key=AIzaSySecretKey123456 para Gender | Age"
+    )
+    assert "eyJhbGciOiJIUzI1NiJ9" not in saneado
+    assert "AIzaSySecretKey123456" not in saneado
+    assert "Gender" not in saneado
+    assert "Age" not in saneado
+    assert "|" not in saneado
+
+
+def test_render_markdown_incluye_seccion_intentos_fallidos():
+    attempts = [
+        record_failed_plan_attempt(101, _FakeHttpResponse(502, {"detail": "No se pudo generar un plan válido"})),
+        record_failed_plan_attempt(102, _FakeHttpResponse(503, {"detail": "Servicio de IA no disponible"})),
+        record_failed_plan_attempt(103, _FakeHttpResponse(422, {"detail": "Sin factores sobre los que se pueda actuar"})),
+        record_failed_plan_attempt(104, _FakeHttpResponse(409, {"detail": "El empleado no supera el umbral de riesgo"})),
+        record_failed_plan_attempt(105, None, "timeout"),
+    ]
+    failed = [a for a in attempts if a is not None]
+    assert len(failed) == 5
+
+    md = render_markdown_report(
+        generated_at="2026-12-20 15:00:00 UTC",
+        base_url="http://localhost:8000/api/v1",
+        dataset_id=7,
+        employees_count=20,
+        at_risk_count=6,
+        model_info={"version": "1", "threshold": 0.19, "variant": "sin_sensibles"},
+        environment={"os": "Windows 11", "python": "3.13.0"},
+        measurements=[OperationMeasurement("GET /health", compute_stats([5.0]), "OK")],
+        plan_status_summary=summarize_plan_status_codes([502, 503, 422, 409, "timeout"]),
+        plan_quality_summary=summarize_plan_quality([]),
+        evaluated_plans=[],
+        failed_plan_attempts=failed,
+        solo_evaluar=False,
+    )
+
+    assert "### Intentos fallidos" in md
+    assert "| 101 | 502 | No se pudo generar un plan válido |" in md
+    assert "| 102 | 503 | Servicio de IA no disponible |" in md
+    assert "| 103 | 422 | Sin factores sobre los que se pueda actuar |" in md
+    assert "| 104 | 409 | El empleado no supera el umbral de riesgo |" in md
+    assert "| 105 | timeout | Tiempo de espera agotado (> 90 s) |" in md

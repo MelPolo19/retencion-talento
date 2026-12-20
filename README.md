@@ -72,7 +72,10 @@ python -m retencion.llm.check                      # prueba de la clave y del mo
 ```
 
 El backend carga `models/bundle` con `retencion.service.Predictor` (probabilidades de toda una carga de una vez;
-SHAP solo al abrir el detalle de un empleado) y genera planes con `retencion.llm.generate_plan`.
+SHAP solo al abrir el detalle de un empleado o al exportar riesgo) y genera planes con `retencion.llm.generate_plan`.
+El cálculo SHAP (`KernelExplainer`) es **determinista**: utiliza una semilla local fija por fila (sin alterar el estado
+global de NumPy) con `nsamples=500`, garantizando el mismo top-5 y los mismos valores entre `GET /employees/{id}/risk`,
+`POST /employees/{id}/recommendation` y `GET /datasets/{id}/export/risk.csv`.
 
 ## Modo de un solo servidor (demo)
 
