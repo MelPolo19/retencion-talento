@@ -110,3 +110,27 @@ def test_los_factores_reales_alimentan_al_modulo_llm(ctx):
                                      "justificacion": "Es uno de los factores que más influyen en su riesgo."}]})
     res = generate_plan(FakeLLM([resp]), max(d["probability"], 0.5), 0.1, d["factors"])
     assert res.plan["acciones"][0]["factor"] == accionable["variable"]
+
+
+def test_shap_es_determinista_y_no_altera_estado_global_de_numpy(ctx):
+    pytest.importorskip("shap")
+    muestra = ctx["raw"].head(3).reset_index(drop=True)
+
+    # Capturar secuencia esperada del generador global de NumPy
+    np.random.seed(12345)
+    esperado_rng = np.random.rand(5)
+
+    # Ejecutar SHAP en medio y verificar que el estado global de NumPy no cambia
+    np.random.seed(12345)
+    d1 = ctx["pred"].risk_detail(muestra.iloc[[0]])
+    d2 = ctx["pred"].risk_detail(muestra.iloc[[0]])
+    actual_rng = np.random.rand(5)
+
+    assert d1 == d2
+    np.testing.assert_array_equal(actual_rng, esperado_rng)
+
+    # La explicación por lote (export/risk.csv) debe coincidir exactamente con risk_detail fila por fila
+    lote = ctx["pred"].explain(muestra, k=5)
+    for idx in range(len(muestra)):
+        individual = ctx["pred"].risk_detail(muestra.iloc[[idx]])["factors"]
+        assert lote[idx] == individual

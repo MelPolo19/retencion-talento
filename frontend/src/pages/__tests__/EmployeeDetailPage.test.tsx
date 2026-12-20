@@ -145,32 +145,37 @@ describe("EmployeeDetailPage", () => {
     {
       status: 409,
       detail: "El empleado no supera el umbral de riesgo",
-      expectedPattern: /no está en riesgo/i,
+      expectedMessage:
+        "No se puede generar un plan porque este empleado no está en riesgo (no supera el umbral configurado).",
     },
     {
       status: 422,
       detail: "Sin factores sobre los que se pueda actuar",
-      expectedPattern: /no hay factores accionables/i,
+      expectedMessage:
+        "No se puede generar un plan porque no hay factores accionables sobre los que RR. HH. pueda intervenir.",
     },
     {
       status: 502,
       detail: "No se pudo generar un plan válido",
-      expectedPattern: /generador de planes falló.*reintentar/i,
+      expectedMessage:
+        "El generador de planes falló al producir una recomendación válida. Puedes reintentar la generación.",
     },
     {
       status: 503,
       detail: "Servicio de IA no disponible",
-      expectedPattern: /servicio de IA no está disponible/i,
+      expectedMessage:
+        "El servicio de IA no está disponible en este momento. Intenta nuevamente más tarde.",
     },
   ])(
-    "traduce el error HTTP $status al generar plan a un mensaje claro y distinto",
-    async ({ status, detail, expectedPattern }) => {
+    "traduce el error HTTP $status al generar plan y mantiene habilitado el botón para reintentar",
+    async ({ status, detail, expectedMessage }) => {
       const user = userEvent.setup();
       vi.spyOn(api, "getEmployeeRisk").mockResolvedValueOnce(SAMPLE_RISK_DETAIL);
       vi.spyOn(api, "listRecommendations").mockResolvedValueOnce([]);
-      vi.spyOn(api, "createRecommendation").mockRejectedValueOnce(
-        new ApiError(status, detail),
-      );
+      const createSpy = vi
+        .spyOn(api, "createRecommendation")
+        .mockRejectedValueOnce(new ApiError(status, detail))
+        .mockResolvedValueOnce(SAMPLE_RECOMMENDATION);
 
       renderEmployeeDetailPage();
 
@@ -178,7 +183,16 @@ describe("EmployeeDetailPage", () => {
       await user.click(generateBtn);
 
       const alert = await screen.findByRole("alert");
-      expect(alert).toHaveTextContent(expectedPattern);
+      expect(alert).toHaveTextContent(expectedMessage);
+      expect(generateBtn).toBeEnabled();
+      expect(generateBtn).toHaveTextContent("Generar plan");
+
+      // Permite reintentar directamente tras el error
+      await user.click(generateBtn);
+      expect(createSpy).toHaveBeenCalledTimes(2);
+      expect(
+        await screen.findByText("Plan de retención generado correctamente."),
+      ).toBeInTheDocument();
     },
   );
 
