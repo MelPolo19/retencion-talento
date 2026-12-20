@@ -407,6 +407,80 @@ describe("EmployeesPage", () => {
     }
   });
 
+  it("muestra aviso auxiliar con role=status mientras descarga el reporte de riesgo CSV y lo oculta al finalizar", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listDatasetEmployees").mockResolvedValueOnce(makeEmployees(1));
+
+    let resolveRiskExport!: (value: { blob: Blob; filename: string | null }) => void;
+    const pendingRisk = new Promise<{ blob: Blob; filename: string | null }>((resolve) => {
+      resolveRiskExport = resolve;
+    });
+    vi.spyOn(api, "exportRiskCsv").mockReturnValueOnce(pendingRisk);
+
+    let resolvePlansExport!: (value: { blob: Blob; filename: string | null }) => void;
+    const pendingPlans = new Promise<{ blob: Blob; filename: string | null }>((resolve) => {
+      resolvePlansExport = resolve;
+    });
+    vi.spyOn(api, "exportPlansCsv").mockReturnValueOnce(pendingPlans);
+
+    const createObjectUrlMock = vi
+      .fn()
+      .mockReturnValueOnce("blob:risk-status")
+      .mockReturnValueOnce("blob:plans-status");
+    const revokeObjectUrlMock = vi.fn();
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: createObjectUrlMock,
+      revokeObjectURL: revokeObjectUrlMock,
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    const expectedNotice =
+      "Generando el reporte con los factores SHAP de cada empleado. Puede tardar hasta 30 segundos.";
+
+    try {
+      renderEmployeesPage("/datasets/7/employees");
+      await screen.findByText("EMP-1001");
+
+      expect(screen.queryByText(expectedNotice)).not.toBeInTheDocument();
+
+      await user.click(
+        screen.getByRole("button", { name: "Exportar reporte de riesgo (CSV)" }),
+      );
+
+      const statusEl = await screen.findByRole("status");
+      expect(statusEl).toHaveTextContent(expectedNotice);
+      expect(screen.getByRole("button", { name: "Descargando…" })).toBeDisabled();
+
+      resolveRiskExport({
+        blob: new Blob(["ok"], { type: "text/csv" }),
+        filename: "riesgo_dataset_7.csv",
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByText(expectedNotice)).not.toBeInTheDocument();
+      });
+
+      // Al exportar planes CSV no debe aparecer el aviso de SHAP
+      await user.click(screen.getByRole("button", { name: "Exportar planes (CSV)" }));
+      expect(await screen.findByRole("button", { name: "Descargando…" })).toBeDisabled();
+      expect(screen.queryByText(expectedNotice)).not.toBeInTheDocument();
+
+      resolvePlansExport({
+        blob: new Blob(["ok"], { type: "text/csv" }),
+        filename: "planes_dataset_7.csv",
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole("button", { name: "Exportar planes (CSV)" }),
+        ).toBeEnabled();
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("muestra mensaje en español ante errores 409, 404 y 401 al exportar", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "listDatasetEmployees").mockResolvedValueOnce(makeEmployees(1));

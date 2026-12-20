@@ -99,6 +99,23 @@ Las pruebas usan datos sintéticos con el mismo esquema, así que no necesitan e
 sea estratificado, que el balanceo ocurra solo en entrenamiento, que el preprocesador se ajuste solo con entrenamiento,
 que la prueba quede intacta y que el resultado sea reproducible.
 
+## Medición de desempeño
+
+Con el servidor ya levantado (`uvicorn backend.app.main:app`), ejecuta `scripts/medir_desempeno.py` para medir
+latencias de los endpoints y validar automáticamente la calidad de los planes generados con Gemini. Las credenciales se
+toman de `MEDIR_EMAIL` y `MEDIR_PASSWORD` o se solicitan de forma interactiva (nunca en código ni en archivos):
+
+```bash
+# Usando una carga existente (genera reports/desempeno_sprint4.md y reports/desempeno_sprint4.csv)
+python scripts/medir_desempeno.py --dataset-id 1 --repeticiones 3 --rep-rapidas 10 --planes 10
+
+# Evaluar solo la calidad de los planes ya existentes sin llamar a Gemini
+python scripts/medir_desempeno.py --dataset-id 1 --solo-evaluar
+
+# Subiendo un CSV nuevo para medir también POST /datasets
+python scripts/medir_desempeno.py --csv data/sample/empleados_ejemplo.csv --base-url http://localhost:8000/api/v1 --salida reports/
+```
+
 ## Reglas del equipo (de PROYECTO.md)
 
 - Claves de API y secretos en variables de entorno (`.env`), nunca en el repositorio.
