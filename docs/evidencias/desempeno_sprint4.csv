@@ -1,0 +1,9 @@
+operacion,n,min_ms,mediana_ms,promedio_ms,p95_ms,max_ms,notas
+GET /health,10,1.27,3.07,208.40,1132.64,2050.50,OK
+POST /auth/login,10,121.61,134.32,218.64,531.94,670.39,OK
+POST /datasets/{id}/predict,3,352.99,516.38,516.03,662.51,678.74,1470 empleados
+GET /datasets/{id}/employees,10,56.08,62.05,79.71,153.95,212.22,1470 empleados
+GET /employees/{id}/risk?dataset_id=,20,84.49,101.31,111.90,188.18,192.07,20 consultas sobre 20 empleados (SHAP)
+GET /datasets/{id}/export/risk.csv,3,38722.75,39251.47,41420.60,45583.96,46287.57,1470 empleados
+GET /datasets/{id}/export/plans.csv,10,13.48,15.33,15.39,17.00,17.35,OK
+POST /employees/{id}/recommendation?dataset_id=,8,1756.34,3675.42,3510.20,5687.64,6105.78,10 intentos (latencia de respuestas 201)

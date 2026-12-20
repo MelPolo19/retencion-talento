@@ -1,0 +1,45 @@
+﻿seccion,clave,valor_v1,valor_v2,diferencia,detalle
+parametros,fecha_utc,2026-12-20 19:28:41 UTC,,,
+parametros,variante,sin_sensibles,sin_sensibles,,"sin Age, Gender, MaritalStatus"
+parametros,modelo,mlp,mlp,,"{'hidden': '(64, 32)', 'dropout': 0.5, 'lr': 0.001, 'weight_decay': 0.01, 'epochs': 60, 'batch_size': 64}"
+parametros,version,1,2,,origen=simulado
+parametros,filas_train,1176,1476,300,filas_lote=300; filas_test=294
+parametros,deriva,original,leve,,semilla_split=42; semilla_lote=42
+metricas_test,recall,0.659574,0.617021,-0.042553,
+metricas_test,f1,0.369048,0.464,0.094952,
+metricas_test,auc,0.739771,0.743906,0.004135,
+metricas_test,precision,0.256198,0.371795,0.115597,
+metricas_test,f2,0.501618,0.545113,0.043495,
+metricas_test,pr_auc,0.534553,0.514593,-0.01996,
+metricas_test,umbral,0.19,0.32,0.13,
+matriz_confusion,tn,157,198,41,
+matriz_confusion,fp,90,49,-41,
+matriz_confusion,fn,16,18,2,
+matriz_confusion,tp,31,29,-2,
+cambios_prediccion,clasificacion_cambia_count,,47,0.159864,0->1:2; 1->0:45
+cambios_prediccion,cambio_promedio_abs_proba,,0.06876,,max_abs_diff=0.413063
+deriva_numerica,YearsSinceLastPromotion,2.1828,3.1,0.95788,ks=0.347109; ks_p=3.97289e-26; nivel=deriva alta (>=0.25); top5=si
+deriva_numerica,DistanceFromHome,9.358,11.4767,0.420674,ks=0.204796; ks_p=2.90678e-09; nivel=deriva alta (>=0.25); top5=si
+deriva_numerica,PercentSalaryHike,15.2398,14.2133,0.173274,ks=0.156122; ks_p=1.47805e-05; nivel=deriva moderada (0.10-0.25); top5=si
+deriva_numerica,WorkLifeBalance,2.7577,2.6233,0.051607,ks=0.087551; ks_p=0.0477988; nivel=estable (<0.10); top5=si
+deriva_numerica,MonthlyIncome,6544.0247,6468.9933,0.040995,ks=0.041361; ks_p=0.78956; nivel=estable (<0.10); top5=si
+deriva_numerica,YearsAtCompany,7.0502,7.4033,0.039604,ks=0.036429; ks_p=0.895228; nivel=estable (<0.10); top5=no
+deriva_numerica,YearsWithCurrManager,4.1964,4.1333,0.036661,ks=0.049830; ks_p=0.572694; nivel=estable (<0.10); top5=no
+deriva_numerica,DailyRate,803.9915,772.6767,0.035905,ks=0.058571; ks_p=0.368584; nivel=estable (<0.10); top5=no
+deriva_numerica,RelationshipSatisfaction,2.7389,2.9333,0.034576,ks=0.084422; ks_p=0.0619997; nivel=estable (<0.10); top5=no
+deriva_numerica,StockOptionLevel,0.7908,0.7333,0.033739,ks=0.052415; ks_p=0.507862; nivel=estable (<0.10); top5=no
+deriva_numerica,JobSatisfaction,2.7194,2.59,0.026403,ks=0.065578; ks_p=0.242926; nivel=estable (<0.10); top5=no
+deriva_numerica,NumCompaniesWorked,2.693,2.6867,0.025758,ks=0.021633; ks_p=0.999754; nivel=estable (<0.10); top5=no
+deriva_numerica,MonthlyRate,14390.2398,14723.5933,0.022654,ks=0.044354; ks_p=0.714746; nivel=estable (<0.10); top5=no
+deriva_numerica,HourlyRate,65.5,64.5,0.021545,ks=0.051769; ks_p=0.523795; nivel=estable (<0.10); top5=no
+deriva_numerica,TrainingTimesLastYear,2.7602,2.8067,0.019409,ks=0.037755; ks_p=0.869792; nivel=estable (<0.10); top5=no
+deriva_numerica,TotalWorkingYears,11.3648,11.7633,0.016408,ks=0.030986; ks_p=0.969376; nivel=estable (<0.10); top5=no
+deriva_numerica,YearsInCurrentRole,4.2313,4.3267,0.012222,ks=0.030714; ks_p=0.971737; nivel=estable (<0.10); top5=no
+deriva_numerica,EnvironmentSatisfaction,2.7168,2.7433,0.011896,ks=0.031020; ks_p=0.969073; nivel=estable (<0.10); top5=no
+deriva_numerica,Education,2.9065,2.87,0.010243,ks=0.023571; ks_p=0.998905; nivel=estable (<0.10); top5=no
+deriva_numerica,JobLevel,2.0765,2.13,0.002562,ks=0.021224; ks_p=0.99983; nivel=estable (<0.10); top5=no
+deriva_numerica,JobInvolvement,2.7372,2.72,0.002436,ks=0.012245; ks_p=1; nivel=estable (<0.10); top5=no
+deriva_numerica,PerformanceRating,3.1573,3.1433,0.001531,ks=0.013980; ks_p=1; nivel=estable (<0.10); top5=no
+deriva_categorica,OverTime_Yes,0.289116,0.37,8.0884,psi_binario=0.029722
+promocion,cumple_regla,,False,,cumple_recall=False; cumple_f1=True
+promocion,promovido,1,1,,v2 NO cumple la regla de promoción (recall empeoró (0.6170 < 0.6596)): se conserva v1 como champion.
