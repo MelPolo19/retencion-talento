@@ -68,6 +68,22 @@ export function formatModelVersion(version: string | null): string {
   return trimmed.startsWith("v") ? trimmed : `v${trimmed}`;
 }
 
+const MODEL_VARIANT_LABELS: Readonly<Record<string, string>> = {
+  sin_sensibles: "Sin variables sensibles",
+  completo: "Todas las variables",
+};
+
+export function formatModelVariant(variant: string | null | undefined): string {
+  if (!variant) {
+    return "Modelo predictivo activo";
+  }
+  const trimmed = variant.trim();
+  if (!trimmed) {
+    return "Modelo predictivo activo";
+  }
+  return MODEL_VARIANT_LABELS[trimmed.toLowerCase()] ?? trimmed;
+}
+
 export function computeDashboardKpis(
   employees: readonly EmployeeListItem[],
   modelInfo: ModelInfoResponse | null,

@@ -300,4 +300,52 @@ describe("HomePage (Panel de riesgo)", () => {
     expect(container.querySelector("script")).toBeNull();
     expect(container.querySelector("img")).toBeNull();
   });
+
+  it("muestra etiqueta legible para sin_sensibles, enlaza departamentos filtrados y permite calcular riesgo directo", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listDatasets").mockResolvedValueOnce([SAMPLE_DATASETS[1]]);
+    vi.spyOn(api, "listDatasetEmployees")
+      .mockResolvedValueOnce([
+        {
+          employee_id: 3001,
+          job_role: "Sales Executive",
+          department: "Sales",
+          probability: null,
+          at_risk: null,
+        },
+      ])
+      .mockResolvedValueOnce(SAMPLE_EMPLOYEES);
+    vi.spyOn(api, "getModelInfo").mockResolvedValue({
+      ...SAMPLE_MODEL_INFO,
+      variant: "sin_sensibles",
+    });
+    const predictSpy = vi.spyOn(api, "predictDataset").mockResolvedValueOnce({
+      dataset_id: 7,
+      employees: 12,
+      at_risk: 6,
+      model_version: "1",
+      threshold: 0.19,
+    });
+
+    renderHomePage();
+
+    const calcBtn = await screen.findByRole("button", { name: "Calcular riesgo ahora" });
+    await user.click(calcBtn);
+
+    await waitFor(() => {
+      expect(predictSpy).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+
+    expect(await screen.findByText("Sin variables sensibles")).toBeInTheDocument();
+
+    const deptSummary = screen.getByLabelText("Resumen por departamento");
+    const salesLink = within(deptSummary).getByRole("link", { name: /Sales/i });
+    expect(salesLink).toHaveAttribute(
+      "href",
+      "/datasets/7/employees?risk=alto&dept=Sales",
+    );
+  });
 });

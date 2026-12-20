@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { isApiError } from "../api";
 import { useAuth } from "../auth/AuthContext";
@@ -35,6 +35,10 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    document.title = "Iniciar sesión · Retención de Talento";
+  }, []);
 
   if (!authLoading && isAuthenticated) {
     return <Navigate to={redirectTarget} replace />;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { Download, Search, Users } from "lucide-react";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Download, Search, Users, X } from "lucide-react";
 import {
   api,
   isAbortError,
@@ -79,14 +79,54 @@ function translateExportError(error: unknown): string {
   return "No se pudo descargar el archivo CSV. Inténtalo nuevamente.";
 }
 
+interface EmployeesLocationState {
+  datasetFilename?: unknown;
+  threshold?: unknown;
+}
+
+function parseRiskParam(raw: string | null): RiskFilterSelection {
+  if (raw === "alto" || raw === "bajo") {
+    return raw;
+  }
+  return "todos";
+}
+
+function parseSortParam(raw: string | null): EmployeeSortOption {
+  if (raw === "probability" || raw === "-probability") {
+    return raw;
+  }
+  return "-probability";
+}
+
+function parsePageParam(raw: string | null): number {
+  if (!raw || !/^\d+$/.test(raw)) {
+    return 1;
+  }
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : 1;
+}
+
 export function EmployeesPage() {
   const { datasetId: datasetIdParam } = useParams<{ datasetId: string }>();
   const datasetId = parsePositiveIntParam(datasetIdParam);
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [riskFilter, setRiskFilter] = useState<RiskFilterSelection>("todos");
-  const [sortOrder, setSortOrder] = useState<EmployeeSortOption>("-probability");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
+  const navState = (location.state ?? null) as EmployeesLocationState | null;
+  const datasetFilename =
+    typeof navState?.datasetFilename === "string" && navState.datasetFilename.trim().length > 0
+      ? navState.datasetFilename.trim()
+      : null;
+  const stateThreshold =
+    typeof navState?.threshold === "number" && Number.isFinite(navState.threshold)
+      ? navState.threshold
+      : null;
+
+  const riskFilter = parseRiskParam(searchParams.get("risk"));
+  const sortOrder = parseSortParam(searchParams.get("sort"));
+  const departmentFilter = (searchParams.get("dept") ?? "").trim();
+  const searchQuery = (searchParams.get("q") ?? "").slice(0, EMPLOYEE_SEARCH_MAX_LENGTH);
+  const currentPage = parsePageParam(searchParams.get("page"));
 
   const [employees, setEmployees] = useState<EmployeeListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -104,6 +144,20 @@ export function EmployeesPage() {
   const predictAbortRef = useRef<AbortController | null>(null);
   const exportRiskAbortRef = useRef<AbortController | null>(null);
   const exportPlansAbortRef = useRef<AbortController | null>(null);
+
+  const updateUrlParams = useCallback(
+    (mutate: (next: URLSearchParams) => void) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          mutate(next);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   const fetchEmployees = useCallback(
     async (
@@ -164,11 +218,6 @@ export function EmployeesPage() {
   }, [datasetId, riskFilter, sortOrder, fetchEmployees]);
 
   useEffect(() => {
-    setSearchQuery("");
-    setCurrentPage(1);
-  }, [datasetId]);
-
-  useEffect(() => {
     return () => {
       predictAbortRef.current?.abort();
       exportRiskAbortRef.current?.abort();
@@ -177,23 +226,74 @@ export function EmployeesPage() {
   }, []);
 
   function handleFilterChange(nextFilter: RiskFilterSelection) {
-    setRiskFilter(nextFilter);
-    setCurrentPage(1);
+    updateUrlParams((next) => {
+      if (nextFilter === "todos") {
+        next.delete("risk");
+      } else {
+        next.set("risk", nextFilter);
+      }
+      next.delete("page");
+    });
   }
 
   function handleSortChange(nextSort: EmployeeSortOption) {
-    setSortOrder(nextSort);
-    setCurrentPage(1);
+    updateUrlParams((next) => {
+      if (nextSort === "-probability") {
+        next.delete("sort");
+      } else {
+        next.set("sort", nextSort);
+      }
+      next.delete("page");
+    });
+  }
+
+  function handleDepartmentChange(nextDept: string) {
+    const trimmed = nextDept.trim();
+    updateUrlParams((next) => {
+      if (!trimmed) {
+        next.delete("dept");
+      } else {
+        next.set("dept", trimmed);
+      }
+      next.delete("page");
+    });
   }
 
   function handleSearchChange(nextValue: string) {
-    setSearchQuery(nextValue.slice(0, EMPLOYEE_SEARCH_MAX_LENGTH));
-    setCurrentPage(1);
+    const clamped = nextValue.slice(0, EMPLOYEE_SEARCH_MAX_LENGTH);
+    updateUrlParams((next) => {
+      if (clamped.length === 0) {
+        next.delete("q");
+      } else {
+        next.set("q", clamped);
+      }
+      next.delete("page");
+    });
   }
 
   function handleClearSearch() {
-    setSearchQuery("");
-    setCurrentPage(1);
+    updateUrlParams((next) => {
+      next.delete("q");
+      next.delete("page");
+    });
+  }
+
+  function handleClearClientFilters() {
+    updateUrlParams((next) => {
+      next.delete("q");
+      next.delete("dept");
+      next.delete("page");
+    });
+  }
+
+  function handlePageChange(nextPage: number) {
+    updateUrlParams((next) => {
+      if (nextPage <= 1) {
+        next.delete("page");
+      } else {
+        next.set("page", String(nextPage));
+      }
+    });
   }
 
   async function handleCalculateRisk() {
@@ -214,7 +314,7 @@ export function EmployeesPage() {
         return;
       }
       setPredictionSummary(result);
-      setCurrentPage(1);
+      handlePageChange(1);
       await fetchEmployees(datasetId, riskFilter, sortOrder);
     } catch (err) {
       if (isAbortError(err) || controller.signal.aborted) {
@@ -283,11 +383,36 @@ export function EmployeesPage() {
   }
 
   const hasPendingRisk = employees.some((item) => item.probability === null);
+  const effectiveThreshold = predictionSummary?.threshold ?? stateThreshold;
+  const thresholdPct =
+    effectiveThreshold !== null
+      ? Math.max(0, Math.min(100, effectiveThreshold * 100))
+      : null;
+
+  const departmentOptions = useMemo(() => {
+    const unique = new Set<string>();
+    for (const emp of employees) {
+      const dept = emp.department.trim();
+      if (dept) {
+        unique.add(dept);
+      }
+    }
+    if (departmentFilter) {
+      unique.add(departmentFilter);
+    }
+    return Array.from(unique).sort((a, b) => a.localeCompare(b, "es"));
+  }, [employees, departmentFilter]);
+
   const trimmedSearch = searchQuery.trim();
-  const filteredEmployees = useMemo(
-    () => filterEmployees(employees, searchQuery),
-    [employees, searchQuery],
-  );
+  const filteredEmployees = useMemo(() => {
+    const byDepartment = departmentFilter
+      ? employees.filter(
+          (emp) => emp.department.trim().toLowerCase() === departmentFilter.toLowerCase(),
+        )
+      : employees;
+    return filterEmployees(byDepartment, searchQuery);
+  }, [employees, departmentFilter, searchQuery]);
+
   const totalItems = filteredEmployees.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -298,6 +423,7 @@ export function EmployeesPage() {
 
   const highRiskCount = filteredEmployees.filter((item) => item.at_risk === true).length;
   const lowRiskCount = filteredEmployees.filter((item) => item.at_risk === false).length;
+  const riskExportDisabled = !loading && (hasPendingRisk || employees.length === 0);
 
   return (
     <div className="space-y-6">
@@ -305,11 +431,17 @@ export function EmployeesPage() {
         backTo="/datasets"
         backLabel="Volver a cargas CSV"
         title={
-          datasetId !== null
-            ? `Empleados de la carga #${datasetId}`
-            : "Lista de empleados"
+          datasetFilename
+            ? `Empleados · ${datasetFilename}`
+            : datasetId !== null
+              ? `Empleados de la carga #${datasetId}`
+              : "Lista de empleados"
         }
-        description="Consulta la probabilidad estimada de renuncia por colaborador, filtra por nivel de riesgo y accede al detalle explicativo y plan de retención."
+        description={
+          datasetFilename && datasetId !== null
+            ? `Carga #${datasetId} · Consulta la probabilidad estimada de renuncia por colaborador, filtra por riesgo o departamento y accede al detalle explicativo.`
+            : "Consulta la probabilidad estimada de renuncia por colaborador, filtra por nivel de riesgo y accede al detalle explicativo y plan de retención."
+        }
         actions={
           datasetId !== null ? (
             <>
@@ -317,6 +449,12 @@ export function EmployeesPage() {
                 variant="outline"
                 size="sm"
                 loading={exportingRisk}
+                disabled={riskExportDisabled}
+                title={
+                  riskExportDisabled
+                    ? "Calcula primero el riesgo para poder exportar el reporte"
+                    : undefined
+                }
                 onClick={() => void handleExport("risk")}
               >
                 {!exportingRisk && (
@@ -433,36 +571,74 @@ export function EmployeesPage() {
             </p>
           </div>
 
-          {/* Barra de herramientas: buscador, filtro segmentado y ordenamiento */}
-          <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            {/* Búsqueda en cliente */}
-            <div className="flex min-w-0 flex-1 items-center gap-2 lg:max-w-sm">
-              <label
-                htmlFor="employees-search-input"
-                className="shrink-0 text-xs font-medium text-muted"
-              >
-                Buscar
-              </label>
-              <div className="relative min-w-0 flex-1">
-                <Search
-                  aria-hidden="true"
-                  strokeWidth={1.5}
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                />
-                <input
-                  id="employees-search-input"
-                  type="text"
-                  value={searchQuery}
-                  maxLength={EMPLOYEE_SEARCH_MAX_LENGTH}
-                  disabled={loading || datasetId === null}
-                  placeholder="Número, departamento o puesto"
-                  onChange={(event) => handleSearchChange(event.target.value)}
-                  className="w-full rounded-control border border-line bg-surface py-1.5 pl-9 pr-3 text-sm text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
-                />
+          {/* Barra de herramientas: buscador, departamento, filtro segmentado y ordenamiento */}
+          <div className="mt-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center xl:min-w-0 xl:flex-1">
+              {/* Búsqueda en cliente */}
+              <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-sm">
+                <label
+                  htmlFor="employees-search-input"
+                  className="shrink-0 text-xs font-medium text-muted"
+                >
+                  Buscar
+                </label>
+                <div className="relative min-w-0 flex-1">
+                  <Search
+                    aria-hidden="true"
+                    strokeWidth={1.5}
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+                  />
+                  <input
+                    id="employees-search-input"
+                    type="text"
+                    value={searchQuery}
+                    maxLength={EMPLOYEE_SEARCH_MAX_LENGTH}
+                    disabled={loading || datasetId === null}
+                    placeholder="Número, departamento o puesto"
+                    onChange={(event) => handleSearchChange(event.target.value)}
+                    className="w-full rounded-control border border-line bg-surface py-1.5 pl-9 pr-8 text-sm text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
+                  />
+                  {searchQuery.length > 0 && !loading && datasetId !== null && (
+                    <button
+                      type="button"
+                      aria-label="Borrar texto de búsqueda"
+                      onClick={handleClearSearch}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted transition-colors hover:bg-canvas hover:text-ink"
+                    >
+                      <X aria-hidden="true" strokeWidth={1.75} className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {/* Filtro por departamento */}
+              {departmentOptions.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="employees-department-select"
+                    className="shrink-0 text-xs font-medium text-muted"
+                  >
+                    Departamento
+                  </label>
+                  <select
+                    id="employees-department-select"
+                    value={departmentFilter}
+                    disabled={loading || datasetId === null}
+                    onChange={(event) => handleDepartmentChange(event.target.value)}
+                    className="w-full min-w-0 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-brand/50 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60 sm:w-auto sm:max-w-[190px]"
+                  >
+                    <option value="">Todos</option>
+                    {departmentOptions.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
 
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center lg:shrink-0 lg:flex-nowrap">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center xl:shrink-0 xl:flex-nowrap">
               {/* Control segmentado para filtro de riesgo */}
               <div
                 role="group"
@@ -588,19 +764,33 @@ export function EmployeesPage() {
           </div>
         )}
 
-        {/* Estado sin coincidencias de búsqueda */}
+        {/* Estado sin coincidencias de búsqueda o filtro de departamento */}
         {!loading && !error && employees.length > 0 && filteredEmployees.length === 0 && (
           <div className="p-5 sm:p-6">
             <EmptyState
               icon={<Search aria-hidden="true" strokeWidth={1.5} className="h-5 w-5" />}
               title="No se encontraron empleados que coincidan con la búsqueda"
-              description={`No hay resultados para «${trimmedSearch}»${
-                riskFilter !== "todos" ? " con el filtro de riesgo seleccionado" : ""
-              }.`}
+              description={
+                trimmedSearch
+                  ? `No hay resultados para «${trimmedSearch}»${
+                      departmentFilter ? ` en ${departmentFilter}` : ""
+                    }${
+                      riskFilter !== "todos" ? " con el filtro de riesgo seleccionado" : ""
+                    }.`
+                  : `No hay colaboradores en «${departmentFilter}»${
+                      riskFilter !== "todos" ? " con el filtro de riesgo seleccionado" : ""
+                    }.`
+              }
               action={
-                <Button variant="outline" size="sm" onClick={handleClearSearch}>
-                  Limpiar búsqueda
-                </Button>
+                trimmedSearch && !departmentFilter ? (
+                  <Button variant="outline" size="sm" onClick={handleClearSearch}>
+                    Limpiar búsqueda
+                  </Button>
+                ) : (
+                  <Button variant="outline" size="sm" onClick={handleClearClientFilters}>
+                    Limpiar filtros
+                  </Button>
+                )
               }
             />
           </div>
@@ -670,7 +860,7 @@ export function EmployeesPage() {
                             <div className="flex items-center gap-3">
                               <div
                                 aria-hidden="true"
-                                className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-line"
+                                className="relative h-1.5 w-24 shrink-0 rounded-full bg-line"
                               >
                                 <div
                                   className={[
@@ -679,6 +869,12 @@ export function EmployeesPage() {
                                   ].join(" ")}
                                   style={{ width: `${clampedPct}%` }}
                                 />
+                                {thresholdPct !== null && (
+                                  <span
+                                    className="absolute -bottom-0.5 -top-0.5 w-0.5 bg-ink/70"
+                                    style={{ left: `${thresholdPct}%` }}
+                                  />
+                                )}
                               </div>
                               <span className="w-14 text-right font-medium tabular-nums text-ink">
                                 {formatPercent1(probValue)}
@@ -701,6 +897,11 @@ export function EmployeesPage() {
                           {hasProbability && datasetId !== null ? (
                             <Link
                               to={`/datasets/${datasetId}/employees/${employee.employee_id}`}
+                              state={{
+                                fromEmployeesSearch: location.search,
+                                datasetFilename,
+                                threshold: effectiveThreshold,
+                              }}
                               className={buttonClasses({
                                 variant: "link",
                                 size: "sm",
@@ -738,7 +939,7 @@ export function EmployeesPage() {
                   variant="secondary"
                   size="sm"
                   disabled={safePage <= 1}
-                  onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                  onClick={() => handlePageChange(Math.max(1, safePage - 1))}
                 >
                   Anterior
                 </Button>
@@ -746,7 +947,7 @@ export function EmployeesPage() {
                   variant="secondary"
                   size="sm"
                   disabled={safePage >= totalPages}
-                  onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+                  onClick={() => handlePageChange(Math.min(totalPages, safePage + 1))}
                 >
                   Siguiente
                 </Button>

@@ -8,6 +8,7 @@ export interface PageHeaderProps {
   description?: string;
   backTo?: string;
   backLabel?: string;
+  backState?: unknown;
   badge?: ReactNode;
   actions?: ReactNode;
   headingId?: string;
@@ -21,6 +22,7 @@ export function PageHeader({
   description,
   backTo,
   backLabel = "Volver",
+  backState,
   badge,
   actions,
   headingId,
@@ -42,6 +44,7 @@ export function PageHeader({
         {backTo && (
           <Link
             to={backTo}
+            state={backState}
             className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium text-brand transition-colors hover:text-brand-hover hover:underline"
           >
             <ArrowLeft aria-hidden="true" strokeWidth={1.5} className="h-4 w-4" />

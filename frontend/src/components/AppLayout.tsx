@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
+  ChevronRight,
   FileSpreadsheet,
   LayoutDashboard,
   LogOut,
@@ -14,6 +15,8 @@ import { useAuth } from "../auth/AuthContext";
 import { formatRoleLabel } from "../utils/format";
 import { Button } from "./ui";
 
+const APP_TITLE_SUFFIX = "Retención de Talento";
+
 interface NavItem {
   to: string;
   label: string;
@@ -22,12 +25,88 @@ interface NavItem {
   adminOnly?: boolean;
 }
 
+interface BreadcrumbItem {
+  label: string;
+  to?: string;
+}
+
+interface RouteMeta {
+  title: string;
+  breadcrumbs: BreadcrumbItem[];
+}
+
 const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Inicio", icon: LayoutDashboard, end: true },
   { to: "/datasets", label: "Cargas CSV", icon: FileSpreadsheet },
   { to: "/usuarios", label: "Usuarios", icon: Users, adminOnly: true },
   { to: "/cuenta", label: "Mi cuenta", icon: UserCog },
 ];
+
+function resolveRouteMeta(pathname: string, state: unknown): RouteMeta {
+  const navState =
+    state && typeof state === "object"
+      ? (state as { fromEmployeesSearch?: unknown; datasetFilename?: unknown })
+      : null;
+  const fromEmployeesSearch =
+    typeof navState?.fromEmployeesSearch === "string" &&
+    navState.fromEmployeesSearch.startsWith("?")
+      ? navState.fromEmployeesSearch
+      : "";
+
+  const detailMatch = /^\/datasets\/(\d+)\/employees\/(\d+)\/?$/.exec(pathname);
+  if (detailMatch) {
+    const [, datasetId, employeeId] = detailMatch;
+    return {
+      title: `EMP-${employeeId} · ${APP_TITLE_SUFFIX}`,
+      breadcrumbs: [
+        { label: "Cargas CSV", to: "/datasets" },
+        {
+          label: `Carga #${datasetId}`,
+          to: `/datasets/${datasetId}/employees${fromEmployeesSearch}`,
+        },
+        { label: `EMP-${employeeId}` },
+      ],
+    };
+  }
+
+  const employeesMatch = /^\/datasets\/(\d+)\/employees\/?$/.exec(pathname);
+  if (employeesMatch) {
+    const [, datasetId] = employeesMatch;
+    return {
+      title: `Empleados (Carga #${datasetId}) · ${APP_TITLE_SUFFIX}`,
+      breadcrumbs: [
+        { label: "Cargas CSV", to: "/datasets" },
+        { label: `Carga #${datasetId}` },
+      ],
+    };
+  }
+
+  if (pathname === "/datasets" || pathname === "/datasets/") {
+    return {
+      title: `Cargas CSV · ${APP_TITLE_SUFFIX}`,
+      breadcrumbs: [{ label: "Cargas CSV" }],
+    };
+  }
+
+  if (pathname === "/usuarios" || pathname === "/usuarios/") {
+    return {
+      title: `Usuarios · ${APP_TITLE_SUFFIX}`,
+      breadcrumbs: [{ label: "Usuarios" }],
+    };
+  }
+
+  if (pathname === "/cuenta" || pathname === "/cuenta/") {
+    return {
+      title: `Mi cuenta · ${APP_TITLE_SUFFIX}`,
+      breadcrumbs: [{ label: "Mi cuenta" }],
+    };
+  }
+
+  return {
+    title: `Panel de riesgo · ${APP_TITLE_SUFFIX}`,
+    breadcrumbs: [{ label: "Panel de riesgo" }],
+  };
+}
 
 function getUserInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -42,11 +121,21 @@ function getUserInitials(name: string): string {
 
 export function AppLayout() {
   const { user, role, logout } = useAuth();
+  const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const visibleNavItems = NAV_ITEMS.filter(
     (item) => !item.adminOnly || role === "admin",
   );
+
+  const routeMeta = useMemo(
+    () => resolveRouteMeta(location.pathname, location.state),
+    [location.pathname, location.state],
+  );
+
+  useEffect(() => {
+    document.title = routeMeta.title;
+  }, [routeMeta.title]);
 
   useEffect(() => {
     if (!mobileMenuOpen) {
@@ -182,34 +271,63 @@ export function AppLayout() {
                 )}
               </button>
 
-              <div className="min-w-0">
-                <h1 className="truncate font-sans text-[15px] font-semibold text-ink sm:text-base">
-                  Retención Prescriptiva de Talento
-                </h1>
-                <p className="hidden text-xs text-muted sm:block">
-                  PY-RT-002 · Análisis predictivo y retención
-                </p>
-              </div>
+              <nav aria-label="Ruta actual" className="min-w-0">
+                <ol className="flex flex-wrap items-center gap-1.5 text-sm">
+                  {routeMeta.breadcrumbs.map((crumb, index) => {
+                    const isLast = index === routeMeta.breadcrumbs.length - 1;
+                    return (
+                      <Fragment key={`${crumb.label}-${index}`}>
+                        {index > 0 && (
+                          <li aria-hidden="true" className="text-muted/70">
+                            <ChevronRight strokeWidth={1.5} className="h-3.5 w-3.5" />
+                          </li>
+                        )}
+                        <li className="min-w-0">
+                          {crumb.to && !isLast ? (
+                            <Link
+                              to={crumb.to}
+                              className="truncate text-muted transition-colors hover:text-brand hover:underline"
+                            >
+                              {crumb.label}
+                            </Link>
+                          ) : (
+                            <span
+                              aria-current="page"
+                              className="truncate font-semibold text-ink"
+                            >
+                              {crumb.label}
+                            </span>
+                          )}
+                        </li>
+                      </Fragment>
+                    );
+                  })}
+                </ol>
+              </nav>
             </div>
 
             {user && (
               <div className="flex shrink-0 items-center gap-3">
-                <div className="flex items-center gap-2.5">
+                <Link
+                  to="/cuenta"
+                  title="Ir a Mi cuenta"
+                  className="group flex items-center gap-2.5 rounded-control px-1.5 py-1 transition-colors hover:bg-canvas"
+                >
                   <span
                     aria-hidden="true"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand/15 bg-brand-soft text-xs font-semibold text-brand"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand/15 bg-brand-soft text-xs font-semibold text-brand transition-colors group-hover:border-brand/30"
                   >
                     {getUserInitials(user.name)}
                   </span>
                   <div className="hidden text-left sm:block">
-                    <p className="text-sm font-medium leading-tight text-ink">
+                    <p className="text-sm font-medium leading-tight text-ink group-hover:text-brand">
                       {user.name}
                     </p>
                     <p className="text-xs text-muted">
                       Rol: {formatRoleLabel(user.role)}
                     </p>
                   </div>
-                </div>
+                </Link>
 
                 <Button variant="secondary" size="sm" onClick={logout}>
                   <LogOut aria-hidden="true" strokeWidth={1.5} className="h-3.5 w-3.5 text-muted" />

@@ -273,7 +273,8 @@ describe("EmployeesPage", () => {
     const { container, unmount } = renderEmployeesPage("/datasets/7/employees");
 
     expect(await screen.findByText(xssRole)).toBeInTheDocument();
-    expect(screen.getByText(xssDept)).toBeInTheDocument();
+    expect(screen.getAllByText(xssDept).length).toBeGreaterThanOrEqual(1);
+    expect(within(screen.getByRole("table")).getByText(xssDept)).toBeInTheDocument();
     expect(container.querySelector("script")).toBeNull();
     expect(container.querySelector("img")).toBeNull();
 
@@ -774,5 +775,114 @@ describe("EmployeesPage", () => {
     await user.clear(searchInput);
     await user.type(searchInput, "a".repeat(120));
     expect((searchInput as HTMLInputElement).value).toHaveLength(100);
+  });
+
+  it("filtra por departamento, limpia búsqueda con el botón inline y deshabilita exportar riesgo si está pendiente", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listDatasetEmployees")
+      .mockResolvedValueOnce([
+        {
+          employee_id: 501,
+          department: "Sales",
+          job_role: "Sales Executive",
+          probability: 0.55,
+          at_risk: true,
+        },
+        {
+          employee_id: 502,
+          department: "Human Resources",
+          job_role: "HR Specialist",
+          probability: 0.42,
+          at_risk: true,
+        },
+      ])
+      .mockResolvedValueOnce(makeEmployees(2, true));
+
+    const { unmount } = renderEmployeesPage("/datasets/7/employees");
+    await screen.findByText("EMP-501");
+
+    const deptSelect = screen.getByLabelText("Departamento");
+    await user.selectOptions(deptSelect, "Human Resources");
+
+    expect(screen.getByText("EMP-502")).toBeInTheDocument();
+    expect(screen.queryByText("EMP-501")).not.toBeInTheDocument();
+
+    const searchInput = screen.getByLabelText("Buscar");
+    await user.type(searchInput, "502");
+    const clearInlineBtn = screen.getByRole("button", { name: "Borrar texto de búsqueda" });
+    await user.click(clearInlineBtn);
+    expect(searchInput).toHaveValue("");
+    expect(screen.getByText("EMP-502")).toBeInTheDocument();
+
+    unmount();
+
+    // Con probabilidad pendiente, el botón de exportar riesgo está deshabilitado
+    renderEmployeesPage("/datasets/7/employees");
+    await screen.findByText(/El riesgo de renuncia aún no ha sido calculado/i);
+    expect(
+      screen.getByRole("button", { name: "Exportar reporte de riesgo (CSV)" }),
+    ).toBeDisabled();
+  });
+
+  it("conserva los filtros y la búsqueda en la URL al entrar al detalle y volver (HU22)", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listDatasetEmployees").mockResolvedValue([
+      {
+        employee_id: 701,
+        department: "Sales",
+        job_role: "Sales Executive",
+        probability: 0.65,
+        at_risk: true,
+      },
+      {
+        employee_id: 702,
+        department: "Human Resources",
+        job_role: "HR Manager",
+        probability: 0.12,
+        at_risk: false,
+      },
+    ]);
+    vi.spyOn(api, "getEmployeeRisk").mockResolvedValueOnce({
+      employee_id: 701,
+      dataset_id: 7,
+      probability: 0.65,
+      threshold: 0.19,
+      at_risk: true,
+      model_version: "1",
+      factors: [],
+    });
+    vi.spyOn(api, "listRecommendations").mockResolvedValueOnce([]);
+
+    const { EmployeeDetailPage } = await import("../EmployeeDetailPage");
+
+    render(
+      <MemoryRouter
+        initialEntries={["/datasets/7/employees"]}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <Routes>
+          <Route path="/datasets/:datasetId/employees" element={<EmployeesPage />} />
+          <Route
+            path="/datasets/:datasetId/employees/:employeeId"
+            element={<EmployeeDetailPage />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("EMP-701");
+
+    await user.selectOptions(screen.getByLabelText("Departamento"), "Sales");
+    await user.type(screen.getByLabelText("Buscar"), "701");
+
+    await user.click(screen.getByRole("link", { name: /Ver detalle/i }));
+    await screen.findByText("Colaborador EMP-701");
+
+    await user.click(screen.getByRole("link", { name: /Volver a la lista de empleados/i }));
+
+    await screen.findByText("EMP-701");
+    expect(screen.getByLabelText("Departamento")).toHaveValue("Sales");
+    expect(screen.getByLabelText("Buscar")).toHaveValue("701");
+    expect(screen.queryByText("EMP-702")).not.toBeInTheDocument();
   });
 });
