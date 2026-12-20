@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type DragEvent,
   type FormEvent,
 } from "react";
 import { Link } from "react-router-dom";
@@ -37,10 +38,12 @@ export function DatasetsPage() {
   // Estado de subida de CSV
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState<DatasetUploadResponse | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [csvErrors, setCsvErrors] = useState<CsvValidationError[]>([]);
+  const dragDepthRef = useRef(0);
 
   // Estado de lista de cargas
   const [datasets, setDatasets] = useState<DatasetListItem[]>([]);
@@ -73,8 +76,7 @@ export function DatasetsPage() {
     void loadDatasets();
   }, [loadDatasets]);
 
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0] ?? null;
+  function applySelectedFile(file: File | null) {
     setUploadSuccess(null);
     setUploadError(null);
     setCsvErrors([]);
@@ -94,6 +96,53 @@ export function DatasetsPage() {
 
     setSelectedFile(file);
     setFileError(null);
+  }
+
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] ?? null;
+    applySelectedFile(file);
+  }
+
+  function handleDragEnter(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (uploading) {
+      return;
+    }
+    dragDepthRef.current += 1;
+    setIsDragging(true);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!uploading) {
+      event.dataTransfer.dropEffect = "copy";
+    }
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDragging(false);
+    }
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current = 0;
+    setIsDragging(false);
+    if (uploading) {
+      return;
+    }
+    const droppedFile = event.dataTransfer.files?.[0] ?? null;
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+    applySelectedFile(droppedFile);
   }
 
   async function handleUploadSubmit(event: FormEvent<HTMLFormElement>) {
@@ -173,7 +222,19 @@ export function DatasetsPage() {
           </h3>
 
           <form onSubmit={handleUploadSubmit} noValidate className="mt-4 space-y-4">
-            <div className="rounded-card border border-dashed border-brand/35 bg-canvas/60 p-5 transition-colors hover:border-brand/55 sm:p-6">
+            <div
+              data-testid="csv-dropzone"
+              onDragEnter={handleDragEnter}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              className={[
+                "rounded-card border border-dashed p-5 transition-colors sm:p-6",
+                isDragging
+                  ? "border-brand bg-brand-soft/45"
+                  : "border-brand/35 bg-canvas/60 hover:border-brand/55",
+              ].join(" ")}
+            >
               <div className="flex items-start gap-3">
                 <div
                   aria-hidden="true"
@@ -189,7 +250,9 @@ export function DatasetsPage() {
                     Archivo CSV de colaboradores (máximo {MAX_CSV_SIZE_LABEL})
                   </label>
                   <p id="csv-file-help" className="mt-0.5 text-xs text-muted">
-                    Solo se aceptan archivos con extensión .csv en codificación UTF-8.
+                    {isDragging
+                      ? "Suelta el archivo .csv aquí para seleccionarlo."
+                      : "Arrastra y suelta un archivo .csv aquí o selecciónalo desde tu equipo (codificación UTF-8)."}
                   </p>
                 </div>
               </div>
@@ -257,6 +320,30 @@ export function DatasetsPage() {
                   </ul>
                 </div>
               )}
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={Boolean(predictingIds[uploadSuccess.id])}
+                  onClick={() => void handlePredict(uploadSuccess.id)}
+                >
+                  {predictingIds[uploadSuccess.id]
+                    ? "Calculando…"
+                    : "Calcular riesgo ahora"}
+                </Button>
+                <Link
+                  to={`/datasets/${uploadSuccess.id}/employees`}
+                  state={{
+                    datasetFilename: uploadSuccess.filename,
+                    threshold: predictions[uploadSuccess.id]?.threshold ?? null,
+                  }}
+                  className={buttonClasses({ variant: "secondary", size: "sm" })}
+                >
+                  Ver lista de empleados
+                  <span aria-hidden="true">→</span>
+                </Link>
+              </div>
             </Alert>
           )}
 

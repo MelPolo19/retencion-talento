@@ -45,6 +45,7 @@ import {
   type ProbabilityBin,
 } from "../utils/dashboard";
 import { formatDateTime, formatPercent1 } from "../utils/format";
+import { truncateAxisLabel, useIsCompactScreen } from "../utils/useIsCompactScreen";
 
 const TOP_RISK_LIMIT = 10;
 const CHART_FONT_FAMILY = '"Inter Variable", "Inter", system-ui, sans-serif';
@@ -144,6 +145,7 @@ export function HomePage() {
   const datasetsAbortRef = useRef<AbortController | null>(null);
   const dashboardAbortRef = useRef<AbortController | null>(null);
   const predictAbortRef = useRef<AbortController | null>(null);
+  const isCompact = useIsCompactScreen();
 
   const loadDatasets = useCallback(async () => {
     datasetsAbortRef.current?.abort();
@@ -744,7 +746,12 @@ export function HomePage() {
                       <YAxis
                         type="category"
                         dataKey="department"
-                        width={150}
+                        width={isCompact ? 112 : 150}
+                        tickFormatter={
+                          isCompact
+                            ? (value: string) => truncateAxisLabel(String(value), 14)
+                            : undefined
+                        }
                         axisLine={false}
                         tickLine={false}
                         tick={CHART_AXIS_TICK}
