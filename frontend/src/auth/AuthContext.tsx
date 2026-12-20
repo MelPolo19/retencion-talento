@@ -32,6 +32,7 @@ export interface AuthContextValue {
   isLoading: boolean;
   login: (credentials: LoginRequest) => Promise<void>;
   logout: () => void;
+  updateUserName: (name: string) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -129,6 +130,10 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
     });
   }, []);
 
+  const updateUserName = useCallback((name: string) => {
+    setUser((prev) => (prev ? { ...prev, name } : prev));
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -137,8 +142,9 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
       isLoading,
       login,
       logout,
+      updateUserName,
     }),
-    [user, isLoading, login, logout],
+    [user, isLoading, login, logout, updateUserName],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

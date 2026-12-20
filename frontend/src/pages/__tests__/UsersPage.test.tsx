@@ -625,4 +625,71 @@ describe("UsersPage", () => {
     unmount();
     expect(capturedSignal?.aborted).toBe(true);
   });
+
+  it("permite editar nombre y rol de un usuario inline (HU03) y deshabilita cambio de rol en cuenta propia", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listUsers").mockResolvedValueOnce(SAMPLE_USERS);
+
+    const updateSpy = vi
+      .spyOn(api, "updateUser")
+      .mockResolvedValueOnce({
+        ...SAMPLE_USERS[2]!,
+        name: "Luis Torres Vega",
+        role: "admin",
+      })
+      .mockRejectedValueOnce(
+        new ApiError(
+          409,
+          "No se puede realizar la operación: el sistema no puede quedar sin administradores activos.",
+        ),
+      );
+
+    renderUsersPage();
+    await screen.findByText("Luis Torres");
+
+    // Cuenta propia: botón Editar abre formulario pero el select de rol está deshabilitado
+    const selfRow = screen.getByText("Carlos Ruiz").closest("tr")!;
+    await user.click(within(selfRow).getByRole("button", { name: "Editar" }));
+    expect(within(selfRow).getByLabelText(/Editar rol de Carlos Ruiz/i)).toBeDisabled();
+    await user.click(within(selfRow).getByRole("button", { name: "Cancelar" }));
+
+    // Otro usuario: edita nombre y rol
+    const luisRow = screen.getByText("Luis Torres").closest("tr")!;
+    await user.click(within(luisRow).getByRole("button", { name: "Editar" }));
+
+    const nameInput = within(luisRow).getByLabelText(/Editar nombre de Luis Torres/i);
+    const roleSelect = within(luisRow).getByLabelText(/Editar rol de Luis Torres/i);
+
+    await user.clear(nameInput);
+    await user.type(nameInput, "  Luis Torres Vega  ");
+    await user.selectOptions(roleSelect, "admin");
+    await user.click(within(luisRow).getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenNthCalledWith(
+        1,
+        3,
+        { name: "Luis Torres Vega", role: "admin" },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+
+    expect(await screen.findByText("Luis Torres Vega")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Usuario Luis Torres Vega actualizado correctamente.",
+    );
+
+    // Manejo de error 409 al intentar cambiar rol
+    const updatedRow = screen.getByText("Luis Torres Vega").closest("tr")!;
+    await user.click(within(updatedRow).getByRole("button", { name: "Editar" }));
+    await user.selectOptions(
+      within(updatedRow).getByLabelText(/Editar rol de Luis Torres Vega/i),
+      "rrhh",
+    );
+    await user.click(within(updatedRow).getByRole("button", { name: "Guardar" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /sin administradores activos/i,
+    );
+  });
 });

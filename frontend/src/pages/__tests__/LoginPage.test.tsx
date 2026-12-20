@@ -109,4 +109,18 @@ describe("LoginPage", () => {
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(1);
   });
+
+  it("permite alternar la visibilidad de la contraseña desde el formulario de login", async () => {
+    const user = userEvent.setup();
+    renderLoginApp();
+
+    const passwordInput = screen.getByLabelText("Contraseña");
+    expect(passwordInput).toHaveAttribute("type", "password");
+
+    await user.click(screen.getByRole("button", { name: "Mostrar contraseña" }));
+    expect(passwordInput).toHaveAttribute("type", "text");
+
+    await user.click(screen.getByRole("button", { name: "Ocultar contraseña" }));
+    expect(passwordInput).toHaveAttribute("type", "password");
+  });
 });
