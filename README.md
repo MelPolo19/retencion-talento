@@ -119,6 +119,22 @@ python scripts/medir_desempeno.py --dataset-id 1 --solo-evaluar
 python scripts/medir_desempeno.py --csv data/sample/empleados_ejemplo.csv --base-url http://localhost:8000/api/v1 --salida reports/
 ```
 
+## Reentrenamiento simulado (Paso 6)
+
+Simula la llegada de un lote nuevo (remuestreo con deriva controlada desde el entrenamiento de `sin_sensibles`, sin
+tocar el conjunto de prueba de 294 filas), registra el candidato v2 en MLflow, calcula la deriva de datos (PSI y KS) y
+evalúa la regla de promoción (`recall(v2) >= recall(v1)` y `F1(v2) >= F1(v1)`). Genera
+`reports/reentrenamiento_simulado.md` y `reports/reentrenamiento_simulado.csv` sin modificar `models/bundle` ni el
+backend:
+
+```bash
+# Simulación por defecto (300 filas, deriva leve; no promueve automáticamente)
+python scripts/simular_reentrenamiento.py --filas 300 --semilla 42 --deriva leve
+
+# Promover a champion solo si v2 cumple la regla en el conjunto de prueba
+python scripts/simular_reentrenamiento.py --filas 300 --semilla 42 --deriva moderada --promover
+```
+
 ## Reglas del equipo (de PROYECTO.md)
 
 - Claves de API y secretos en variables de entorno (`.env`), nunca en el repositorio.
