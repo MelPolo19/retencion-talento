@@ -31,8 +31,9 @@ import {
   Spinner,
   type BadgeVariant,
 } from "../components/ui";
+import { formatModelVersion } from "../utils/dashboard";
 import { formatFactorValue, resolveFactorLabel } from "../utils/factorLabels";
-import { formatDateTime, formatPercent1 } from "../utils/format";
+import { formatDateTime, formatPercent1, parsePositiveIntParam } from "../utils/format";
 import { truncateAxisLabel, useIsCompactScreen } from "../utils/useIsCompactScreen";
 
 const MAX_SHAP_FACTORS = 5;
@@ -55,14 +56,6 @@ interface ShapChartDatum {
   neutro: boolean;
   direccionTexto: string;
   actionable: boolean;
-}
-
-function parsePositiveIntParam(raw: string | undefined): number | null {
-  if (!raw || !/^\d+$/.test(raw)) {
-    return null;
-  }
-  const parsed = Number(raw);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 function buildPlanPlainText(
@@ -680,9 +673,7 @@ export function EmployeeDetailPage() {
       ? `/datasets/${datasetId}/employees${fromEmployeesSearch}`
       : "/datasets";
   const formattedModelVersion = riskDetail
-    ? riskDetail.model_version.startsWith("v")
-      ? riskDetail.model_version
-      : `v${riskDetail.model_version}`
+    ? formatModelVersion(riskDetail.model_version)
     : null;
 
   return (

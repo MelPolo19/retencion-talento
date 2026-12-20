@@ -27,6 +27,7 @@ import {
   Card,
   EmptyState,
   PageHeader,
+  ProbabilityBar,
   Spinner,
 } from "../components/ui";
 import {
@@ -879,12 +880,7 @@ export function HomePage() {
                   <tbody className="divide-y divide-line">
                     {topRiskEmployees.map((employee) => {
                       const probValue = employee.probability ?? 0;
-                      const clampedPct = Math.max(0, Math.min(100, probValue * 100));
                       const isHighRisk = employee.at_risk === true;
-                      const thresholdPct =
-                        kpis.threshold !== null
-                          ? Math.max(0, Math.min(100, kpis.threshold * 100))
-                          : null;
 
                       return (
                         <tr
@@ -897,29 +893,11 @@ export function HomePage() {
                           <td className="px-4 py-3.5 text-ink sm:px-5">{employee.department}</td>
                           <td className="px-4 py-3.5 text-ink sm:px-5">{employee.job_role}</td>
                           <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
-                            <div className="flex items-center gap-3">
-                              <div
-                                aria-hidden="true"
-                                className="relative h-1.5 w-24 shrink-0 rounded-full bg-line"
-                              >
-                                <div
-                                  className={[
-                                    "h-full rounded-full",
-                                    isHighRisk ? "bg-risk-high" : "bg-risk-low",
-                                  ].join(" ")}
-                                  style={{ width: `${clampedPct}%` }}
-                                />
-                                {thresholdPct !== null && (
-                                  <span
-                                    className="absolute -bottom-0.5 -top-0.5 w-0.5 bg-ink/70"
-                                    style={{ left: `${thresholdPct}%` }}
-                                  />
-                                )}
-                              </div>
-                              <span className="w-14 text-right font-medium tabular-nums text-ink">
-                                {formatPercent1(probValue)}
-                              </span>
-                            </div>
+                            <ProbabilityBar
+                              probability={probValue}
+                              isHighRisk={isHighRisk}
+                              threshold={kpis.threshold}
+                            />
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
                             {isHighRisk ? (

@@ -28,6 +28,7 @@ import {
   Spinner,
 } from "../components/ui";
 import { MAX_CSV_SIZE_LABEL, validateCsvFile } from "../utils/csvValidation";
+import { formatModelVersion } from "../utils/dashboard";
 import { formatDateTime, formatFileSize, formatPercent } from "../utils/format";
 
 const MAX_DISPLAYED_ERRORS = 20;
@@ -587,9 +588,7 @@ export function DatasetsPage() {
                                   Versión del modelo
                                 </p>
                                 <p className="mt-1 text-xl font-semibold tabular-nums text-ink">
-                                  {prediction.model_version.startsWith("v")
-                                    ? prediction.model_version
-                                    : `v${prediction.model_version}`}
+                                  {formatModelVersion(prediction.model_version)}
                                 </p>
                               </div>
                             </div>

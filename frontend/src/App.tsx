@@ -1,15 +1,43 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthContext";
 import { ProtectedRoute } from "./auth/ProtectedRoute";
 import { AppLayout } from "./components/AppLayout";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { Card, Spinner } from "./components/ui";
 import { AccountPage } from "./pages/AccountPage";
-import { DatasetsPage } from "./pages/DatasetsPage";
-import { EmployeeDetailPage } from "./pages/EmployeeDetailPage";
-import { EmployeesPage } from "./pages/EmployeesPage";
-import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
-import { UsersPage } from "./pages/UsersPage";
+
+const HomePage = lazy(() =>
+  import("./pages/HomePage").then((module) => ({ default: module.HomePage })),
+);
+const DatasetsPage = lazy(() =>
+  import("./pages/DatasetsPage").then((module) => ({ default: module.DatasetsPage })),
+);
+const EmployeesPage = lazy(() =>
+  import("./pages/EmployeesPage").then((module) => ({ default: module.EmployeesPage })),
+);
+const EmployeeDetailPage = lazy(() =>
+  import("./pages/EmployeeDetailPage").then((module) => ({
+    default: module.EmployeeDetailPage,
+  })),
+);
+const UsersPage = lazy(() =>
+  import("./pages/UsersPage").then((module) => ({ default: module.UsersPage })),
+);
+
+function RouteLoadingFallback() {
+  return (
+    <Card
+      role="status"
+      aria-live="polite"
+      className="flex items-center gap-3 text-sm text-muted"
+    >
+      <Spinner size="sm" className="text-brand" />
+      Cargando vista…
+    </Card>
+  );
+}
 
 export function AppRoutes() {
   return (
@@ -23,19 +51,46 @@ export function AppRoutes() {
           </ProtectedRoute>
         }
       >
-        <Route path="/" element={<HomePage />} />
+        <Route
+          path="/"
+          element={
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <HomePage />
+            </Suspense>
+          }
+        />
         <Route path="/cuenta" element={<AccountPage />} />
-        <Route path="/datasets" element={<DatasetsPage />} />
-        <Route path="/datasets/:datasetId/employees" element={<EmployeesPage />} />
+        <Route
+          path="/datasets"
+          element={
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <DatasetsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/datasets/:datasetId/employees"
+          element={
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <EmployeesPage />
+            </Suspense>
+          }
+        />
         <Route
           path="/datasets/:datasetId/employees/:employeeId"
-          element={<EmployeeDetailPage />}
+          element={
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <EmployeeDetailPage />
+            </Suspense>
+          }
         />
         <Route
           path="/usuarios"
           element={
             <ProtectedRoute allowedRoles={["admin"]}>
-              <UsersPage />
+              <Suspense fallback={<RouteLoadingFallback />}>
+                <UsersPage />
+              </Suspense>
             </ProtectedRoute>
           }
         />

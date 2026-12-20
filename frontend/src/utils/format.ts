@@ -38,3 +38,11 @@ export function formatFileSize(bytes: number): string {
   }
   return `${(kb / 1024).toFixed(2)} MB`;
 }
+
+export function parsePositiveIntParam(raw: string | undefined): number | null {
+  if (!raw || !/^\d+$/.test(raw)) {
+    return null;
+  }
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}

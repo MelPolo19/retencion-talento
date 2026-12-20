@@ -18,10 +18,12 @@ import {
   Card,
   EmptyState,
   PageHeader,
+  ProbabilityBar,
   Spinner,
 } from "../components/ui";
+import { formatModelVersion } from "../utils/dashboard";
 import { EMPLOYEE_SEARCH_MAX_LENGTH, filterEmployees } from "../utils/employeeSearch";
-import { formatPercent1 } from "../utils/format";
+import { formatPercent1, parsePositiveIntParam } from "../utils/format";
 
 const SKELETON_ROWS = [0, 1, 2, 3, 4] as const;
 
@@ -34,14 +36,6 @@ const FILTER_OPTIONS: { value: RiskFilterSelection; label: string }[] = [
   { value: "alto", label: "Riesgo elevado" },
   { value: "bajo", label: "Riesgo bajo" },
 ];
-
-function parsePositiveIntParam(raw: string | undefined): number | null {
-  if (!raw || !/^\d+$/.test(raw)) {
-    return null;
-  }
-  const parsed = Number(raw);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
-}
 
 type ExportKind = "risk" | "plans";
 
@@ -384,10 +378,6 @@ export function EmployeesPage() {
 
   const hasPendingRisk = employees.some((item) => item.probability === null);
   const effectiveThreshold = predictionSummary?.threshold ?? stateThreshold;
-  const thresholdPct =
-    effectiveThreshold !== null
-      ? Math.max(0, Math.min(100, effectiveThreshold * 100))
-      : null;
 
   const departmentOptions = useMemo(() => {
     const unique = new Set<string>();
@@ -527,10 +517,7 @@ export function EmployeesPage() {
           <span className="font-normal text-ink">
             {predictionSummary.at_risk} de {predictionSummary.employees} empleados con riesgo
             elevado (umbral {formatPercent1(predictionSummary.threshold)}, modelo{" "}
-            {predictionSummary.model_version.startsWith("v")
-              ? predictionSummary.model_version
-              : `v${predictionSummary.model_version}`}
-            ).
+            {formatModelVersion(predictionSummary.model_version)}).
           </span>
         </Alert>
       )}
@@ -842,7 +829,6 @@ export function EmployeesPage() {
                   {visibleEmployees.map((employee) => {
                     const hasProbability = employee.probability !== null;
                     const probValue = employee.probability ?? 0;
-                    const clampedPct = Math.max(0, Math.min(100, probValue * 100));
                     const isHighRisk = employee.at_risk === true;
 
                     return (
@@ -857,29 +843,11 @@ export function EmployeesPage() {
                         <td className="px-4 py-3.5 text-ink sm:px-5">{employee.job_role}</td>
                         <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
                           {hasProbability ? (
-                            <div className="flex items-center gap-3">
-                              <div
-                                aria-hidden="true"
-                                className="relative h-1.5 w-24 shrink-0 rounded-full bg-line"
-                              >
-                                <div
-                                  className={[
-                                    "h-full rounded-full",
-                                    isHighRisk ? "bg-risk-high" : "bg-risk-low",
-                                  ].join(" ")}
-                                  style={{ width: `${clampedPct}%` }}
-                                />
-                                {thresholdPct !== null && (
-                                  <span
-                                    className="absolute -bottom-0.5 -top-0.5 w-0.5 bg-ink/70"
-                                    style={{ left: `${thresholdPct}%` }}
-                                  />
-                                )}
-                              </div>
-                              <span className="w-14 text-right font-medium tabular-nums text-ink">
-                                {formatPercent1(probValue)}
-                              </span>
-                            </div>
+                            <ProbabilityBar
+                              probability={probValue}
+                              isHighRisk={isHighRisk}
+                              threshold={effectiveThreshold}
+                            />
                           ) : (
                             <span className="text-xs text-muted">Sin calcular</span>
                           )}
