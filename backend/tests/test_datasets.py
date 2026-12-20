@@ -12,10 +12,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from backend.app.core.security import hash_password
+from backend.app.core.security import create_access_token, hash_password
 from backend.app.db import Base, get_db
 from backend.app.main import app
-from backend.app.models import Dataset, Employee, User
+from backend.app.models import Dataset, Employee, Prediction, Recommendation, User
 
 _TEST_DB_URL = "sqlite:///file::memory:?cache=shared&uri=true"
 
@@ -454,3 +454,81 @@ class TestDatasetQueries:
         r = client.get("/api/v1/datasets/99999/employees", headers=auth_headers)
         assert r.status_code == 404
         assert "no encontrado" in r.json()["detail"].lower()
+
+
+class TestDeleteDataset:
+    def test_delete_dataset_cascada_completa(self, client, auth_headers, db_session):
+        """DELETE /datasets/{id} elimina dataset, empleados, predicciones y planes sin afectar otras cargas."""
+        csv_1 = build_csv_str(ALL_VALID_COLUMNS, [make_valid_row(101), make_valid_row(102)])
+        csv_2 = build_csv_str(ALL_VALID_COLUMNS, [make_valid_row(201)])
+
+        r1 = client.post("/api/v1/datasets", files={"file": ("borrar.csv", csv_1, "text/csv")}, headers=auth_headers)
+        r2 = client.post("/api/v1/datasets", files={"file": ("conservar.csv", csv_2, "text/csv")}, headers=auth_headers)
+        assert r1.status_code == 201 and r2.status_code == 201
+        ds1_id = r1.json()["id"]
+        ds2_id = r2.json()["id"]
+
+        emp1 = db_session.query(Employee).filter(Employee.dataset_id == ds1_id).first()
+        user = db_session.query(User).first()
+        db_session.add(
+            Prediction(
+                employee_pk=emp1.id,
+                dataset_id=ds1_id,
+                probability=0.55,
+                at_risk=True,
+                threshold=0.19,
+                model_version="1",
+            )
+        )
+        db_session.add(
+            Recommendation(
+                employee_pk=emp1.id,
+                dataset_id=ds1_id,
+                created_by=user.id,
+                plan={"resumen": "Plan de prueba", "nivel_riesgo": "alto", "acciones": [], "advertencias": []},
+                raw_response="{}",
+                input_snapshot={},
+                prompt_version="plan_retencion_v1",
+                llm_model="fake-llm",
+            )
+        )
+        db_session.commit()
+
+        resp = client.delete(f"/api/v1/datasets/{ds1_id}", headers=auth_headers)
+        assert resp.status_code == 204
+        assert resp.content == b""
+
+        db_session.expire_all()
+        assert db_session.get(Dataset, ds1_id) is None
+        assert db_session.query(Employee).filter(Employee.dataset_id == ds1_id).count() == 0
+        assert db_session.query(Prediction).filter(Prediction.dataset_id == ds1_id).count() == 0
+        assert db_session.query(Recommendation).filter(Recommendation.dataset_id == ds1_id).count() == 0
+
+        # La segunda carga permanece intacta
+        assert db_session.get(Dataset, ds2_id) is not None
+        assert db_session.query(Employee).filter(Employee.dataset_id == ds2_id).count() == 1
+
+    def test_delete_dataset_inexistente_404(self, client, auth_headers):
+        """DELETE /datasets/99999 devuelve 404."""
+        r = client.delete("/api/v1/datasets/99999", headers=auth_headers)
+        assert r.status_code == 404
+        assert "no encontrado" in r.json()["detail"].lower()
+
+    def test_delete_dataset_sin_sesion_401_y_rol_invalido_403(self, client, db_session):
+        """DELETE /datasets/{id} rechaza peticiones sin token (401) o con rol no permitido (403)."""
+        r_401 = client.delete("/api/v1/datasets/1")
+        assert r_401.status_code == 401
+
+        other = User(
+            email="invitado@example.test",
+            name="Invitado",
+            hashed_password=hash_password("ClaveSegura123!"),
+            role="otro",
+            active=True,
+        )
+        db_session.add(other)
+        db_session.commit()
+        other_headers = {"Authorization": f"Bearer {create_access_token({'sub': str(other.id)})}"}
+
+        r_403 = client.delete("/api/v1/datasets/1", headers=other_headers)
+        assert r_403.status_code == 403

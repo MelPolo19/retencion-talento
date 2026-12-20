@@ -3,6 +3,8 @@ import { useLocation, useParams } from "react-router-dom";
 import {
   Activity,
   Check,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   Copy,
   Cpu,
@@ -10,6 +12,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
+  Trash2,
 } from "lucide-react";
 import {
   Bar,
@@ -317,7 +320,7 @@ export function EmployeeDetailPage() {
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [generateSuccess, setGenerateSuccess] = useState<string | null>(null);
 
-  // Estado por recomendación para PATCH (comentario y estado) y copia al portapapeles
+  // Estado por recomendación para PATCH (comentario y estado), borrado, filtro y colapso
   const [commentDrafts, setCommentDrafts] = useState<Record<number, string>>({});
   const [commentErrors, setCommentErrors] = useState<Record<number, string>>({});
   const [updatingIds, setUpdatingIds] = useState<Record<number, boolean>>({});
@@ -325,6 +328,11 @@ export function EmployeeDetailPage() {
   const [updateSuccess, setUpdateSuccess] = useState<Record<number, string>>({});
   const [copiedPlanId, setCopiedPlanId] = useState<number | null>(null);
   const [copyErrorPlanId, setCopyErrorPlanId] = useState<number | null>(null);
+  const [planFilter, setPlanFilter] = useState<"todos" | "activos" | "descartados">("todos");
+  const [expandedDiscardedIds, setExpandedDiscardedIds] = useState<Record<number, boolean>>({});
+  const [confirmingDeletePlanId, setConfirmingDeletePlanId] = useState<number | null>(null);
+  const [deletingPlanIds, setDeletingPlanIds] = useState<Record<number, boolean>>({});
+  const [deletePlanErrors, setDeletePlanErrors] = useState<Record<number, string>>({});
 
   const isCompact = useIsCompactScreen();
   const { isDark } = useTheme();
@@ -354,6 +362,7 @@ export function EmployeeDetailPage() {
   const recsAbortRef = useRef<AbortController | null>(null);
   const generateAbortRef = useRef<AbortController | null>(null);
   const patchAbortsRef = useRef<Map<number, AbortController>>(new Map());
+  const deleteAbortsRef = useRef<Map<number, AbortController>>(new Map());
   const copyTimerRef = useRef<number | null>(null);
 
   const loadRisk = useCallback(async (empId: number, dsId: number) => {
@@ -429,6 +438,7 @@ export function EmployeeDetailPage() {
 
   useEffect(() => {
     const patchAborts = patchAbortsRef.current;
+    const deleteAborts = deleteAbortsRef.current;
 
     if (!paramsValid) {
       setRiskLoading(false);
@@ -445,6 +455,10 @@ export function EmployeeDetailPage() {
     setCommentErrors({});
     setUpdateErrors({});
     setUpdateSuccess({});
+    setPlanFilter("todos");
+    setExpandedDiscardedIds({});
+    setConfirmingDeletePlanId(null);
+    setDeletePlanErrors({});
 
     void loadRisk(employeeId, datasetId);
     void loadRecommendations(employeeId, datasetId);
@@ -457,6 +471,10 @@ export function EmployeeDetailPage() {
         controller.abort();
       }
       patchAborts.clear();
+      for (const controller of deleteAborts.values()) {
+        controller.abort();
+      }
+      deleteAborts.clear();
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
         copyTimerRef.current = null;
@@ -616,6 +634,9 @@ export function EmployeeDetailPage() {
         ...prev,
         [updated.id]: updated.comment ?? "",
       }));
+      if (updated.status === "descartado") {
+        setExpandedDiscardedIds((prev) => ({ ...prev, [updated.id]: false }));
+      }
       const statusMessage =
         updated.status === "aplicado"
           ? "Plan marcado como aplicado."
@@ -637,6 +658,48 @@ export function EmployeeDetailPage() {
       if (patchAbortsRef.current.get(rec.id) === controller) {
         patchAbortsRef.current.delete(rec.id);
         setUpdatingIds((prev) => ({ ...prev, [rec.id]: false }));
+      }
+    }
+  }
+
+  async function handleDeletePlan(recId: number) {
+    if (deletingPlanIds[recId]) {
+      return;
+    }
+
+    setDeletePlanErrors((prev) => {
+      const next = { ...prev };
+      delete next[recId];
+      return next;
+    });
+
+    deleteAbortsRef.current.get(recId)?.abort();
+    const controller = new AbortController();
+    deleteAbortsRef.current.set(recId, controller);
+
+    setDeletingPlanIds((prev) => ({ ...prev, [recId]: true }));
+
+    try {
+      await api.deleteRecommendation(recId, { signal: controller.signal });
+      if (controller.signal.aborted) {
+        return;
+      }
+      setRecommendations((prev) => prev.filter((item) => item.id !== recId));
+      setConfirmingDeletePlanId((prev) => (prev === recId ? null : prev));
+      showToast("Plan de retención eliminado.", "info");
+    } catch (err) {
+      if (isAbortError(err) || controller.signal.aborted) {
+        return;
+      }
+      const message = isApiError(err)
+        ? err.detail
+        : "No se pudo eliminar el plan. Inténtalo nuevamente.";
+      setDeletePlanErrors((prev) => ({ ...prev, [recId]: message }));
+      setConfirmingDeletePlanId((prev) => (prev === recId ? null : prev));
+    } finally {
+      if (deleteAbortsRef.current.get(recId) === controller) {
+        deleteAbortsRef.current.delete(recId);
+        setDeletingPlanIds((prev) => ({ ...prev, [recId]: false }));
       }
     }
   }
@@ -708,6 +771,20 @@ export function EmployeeDetailPage() {
   const formattedModelVersion = riskDetail
     ? formatModelVersion(riskDetail.model_version)
     : null;
+
+  const activePlansCount = recommendations.filter(
+    (rec) => rec.status !== "descartado",
+  ).length;
+  const discardedPlansCount = recommendations.length - activePlansCount;
+  const visibleRecommendations = useMemo(() => {
+    if (planFilter === "activos") {
+      return recommendations.filter((rec) => rec.status !== "descartado");
+    }
+    if (planFilter === "descartados") {
+      return recommendations.filter((rec) => rec.status === "descartado");
+    }
+    return recommendations;
+  }, [recommendations, planFilter]);
 
   return (
     <div className="space-y-6">
@@ -1155,24 +1232,61 @@ export function EmployeeDetailPage() {
 
             {/* Historial de planes generados */}
             <div className="mt-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <h4 className="text-base font-semibold text-ink">
                   Planes generados ({recommendations.length})
                 </h4>
                 {!recsLoading && !recsError && recommendations.length > 0 && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => window.print()}
-                    className="no-print"
-                  >
-                    <Printer
-                      aria-hidden="true"
-                      strokeWidth={1.5}
-                      className="h-3.5 w-3.5 text-muted"
-                    />
-                    Imprimir
-                  </Button>
+                  <div className="no-print flex flex-wrap items-center gap-2.5">
+                    {discardedPlansCount > 0 && (
+                      <div
+                        role="group"
+                        aria-label="Filtrar planes por estado"
+                        className="inline-flex items-center rounded-control border border-line bg-canvas p-0.5 text-xs"
+                      >
+                        {(
+                          [
+                            { id: "todos", label: `Todos (${recommendations.length})` },
+                            { id: "activos", label: `Activos (${activePlansCount})` },
+                            {
+                              id: "descartados",
+                              label: `Descartados (${discardedPlansCount})`,
+                            },
+                          ] as const
+                        ).map((opt) => {
+                          const selected = planFilter === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => setPlanFilter(opt.id)}
+                              className={[
+                                "rounded-[6px] px-2.5 py-1 font-medium transition-colors",
+                                selected
+                                  ? "bg-brand text-brand-ink"
+                                  : "text-muted hover:text-ink",
+                              ].join(" ")}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => window.print()}
+                    >
+                      <Printer
+                        aria-hidden="true"
+                        strokeWidth={1.5}
+                        className="h-3.5 w-3.5 text-muted"
+                      />
+                      Imprimir
+                    </Button>
+                  </div>
                 )}
               </div>
 
@@ -1227,16 +1341,143 @@ export function EmployeeDetailPage() {
               )}
 
               {!recsLoading && !recsError && recommendations.length > 0 && (
+                visibleRecommendations.length === 0 ? (
+                  <div className="mt-4 rounded-card border border-dashed border-line bg-canvas/50 px-5 py-6 text-center text-sm text-muted">
+                    No hay planes en esta categoría.{" "}
+                    <button
+                      type="button"
+                      onClick={() => setPlanFilter("todos")}
+                      className="font-medium text-brand hover:underline dark:text-brand-300"
+                    >
+                      Ver todos los planes
+                    </button>
+                  </div>
+                ) : (
                 <div className="mt-4 space-y-5">
-                  {recommendations.map((rec) => {
+                  {visibleRecommendations.map((rec) => {
                     const meta = statusMeta(rec.status);
                     const draft = commentDrafts[rec.id] ?? rec.comment ?? "";
                     const trimmedLen = draft.trim().length;
                     const commentValidationError = commentErrors[rec.id];
                     const isUpdating = Boolean(updatingIds[rec.id]);
+                    const isDeleting = Boolean(deletingPlanIds[rec.id]);
+                    const isConfirmingDelete = confirmingDeletePlanId === rec.id;
+                    const deleteErr = deletePlanErrors[rec.id];
                     const patchError = updateErrors[rec.id];
                     const patchSuccessMsg = updateSuccess[rec.id];
                     const commentInputId = `rec-comment-${rec.id}`;
+                    const isDiscardedCollapsed =
+                      rec.status === "descartado" && !expandedDiscardedIds[rec.id];
+
+                    if (isDiscardedCollapsed) {
+                      return (
+                        <Card
+                          as="article"
+                          padding="sm"
+                          key={rec.id}
+                          aria-label={`Plan de retención #${rec.id}`}
+                          className="border-line/80 bg-canvas/55 opacity-90 transition-opacity hover:opacity-100"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant={meta.variant}>{meta.label}</Badge>
+                                <Badge
+                                  variant={rec.nivel_riesgo === "alto" ? "alto" : "medio"}
+                                >
+                                  Riesgo {rec.nivel_riesgo}
+                                </Badge>
+                                <span className="text-xs tabular-nums text-muted">
+                                  Generado el {formatDateTime(rec.created_at)}
+                                </span>
+                              </div>
+                              <p className="truncate text-xs text-muted">
+                                {rec.comment
+                                  ? `Motivo registrado: ${rec.comment}`
+                                  : rec.resumen}
+                              </p>
+                            </div>
+
+                            <div className="no-print flex flex-wrap items-center gap-2">
+                              {isConfirmingDelete ? (
+                                <div
+                                  role="group"
+                                  aria-label={`Confirmar eliminación del plan #${rec.id}`}
+                                  className="inline-flex flex-wrap items-center gap-2"
+                                >
+                                  <span className="text-xs font-medium text-risk-high">
+                                    ¿Eliminar plan?
+                                  </span>
+                                  <Button
+                                    variant="danger"
+                                    size="sm"
+                                    loading={isDeleting}
+                                    onClick={() => void handleDeletePlan(rec.id)}
+                                  >
+                                    {isDeleting ? "Eliminando…" : "Confirmar"}
+                                  </Button>
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={isDeleting}
+                                    onClick={() => setConfirmingDeletePlanId(null)}
+                                  >
+                                    Cancelar
+                                  </Button>
+                                </div>
+                              ) : (
+                                <>
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() =>
+                                      setExpandedDiscardedIds((prev) => ({
+                                        ...prev,
+                                        [rec.id]: true,
+                                      }))
+                                    }
+                                  >
+                                    <ChevronDown
+                                      aria-hidden="true"
+                                      strokeWidth={1.75}
+                                      className="h-3.5 w-3.5 text-muted"
+                                    />
+                                    Ver plan
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={isDeleting}
+                                    aria-label={`Eliminar plan #${rec.id}`}
+                                    onClick={() => setConfirmingDeletePlanId(rec.id)}
+                                    className="text-muted hover:bg-risk-high-soft hover:text-risk-high"
+                                  >
+                                    <Trash2
+                                      aria-hidden="true"
+                                      strokeWidth={1.75}
+                                      className="h-3.5 w-3.5"
+                                    />
+                                    Eliminar
+                                  </Button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          {patchSuccessMsg && (
+                            <Alert variant="success" className="mt-3 py-2 text-xs">
+                              {patchSuccessMsg}
+                            </Alert>
+                          )}
+
+                          {deleteErr && (
+                            <Alert variant="error" className="mt-3 py-2 text-xs">
+                              {deleteErr}
+                            </Alert>
+                          )}
+                        </Card>
+                      );
+                    }
 
                     return (
                       <Card
@@ -1255,10 +1496,30 @@ export function EmployeeDetailPage() {
                               Riesgo {rec.nivel_riesgo}
                             </Badge>
                           </div>
-                          <div className="flex flex-wrap items-center gap-2.5">
+                          <div className="flex flex-wrap items-center gap-2">
                             <p className="text-xs tabular-nums text-muted">
                               Generado el {formatDateTime(rec.created_at)}
                             </p>
+                            {rec.status === "descartado" && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  setExpandedDiscardedIds((prev) => ({
+                                    ...prev,
+                                    [rec.id]: false,
+                                  }))
+                                }
+                                className="no-print text-muted"
+                              >
+                                <ChevronUp
+                                  aria-hidden="true"
+                                  strokeWidth={1.75}
+                                  className="h-3.5 w-3.5"
+                                />
+                                Ocultar
+                              </Button>
+                            )}
                             <Button
                               variant="secondary"
                               size="sm"
@@ -1285,10 +1546,60 @@ export function EmployeeDetailPage() {
                                 </>
                               )}
                             </Button>
+                            {isConfirmingDelete ? (
+                              <div
+                                role="group"
+                                aria-label={`Confirmar eliminación del plan #${rec.id}`}
+                                className="no-print inline-flex flex-wrap items-center gap-1.5"
+                              >
+                                <span className="text-xs font-medium text-risk-high">
+                                  ¿Eliminar?
+                                </span>
+                                <Button
+                                  variant="danger"
+                                  size="sm"
+                                  loading={isDeleting}
+                                  onClick={() => void handleDeletePlan(rec.id)}
+                                >
+                                  {isDeleting ? "Eliminando…" : "Confirmar"}
+                                </Button>
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={isDeleting}
+                                  onClick={() => setConfirmingDeletePlanId(null)}
+                                >
+                                  Cancelar
+                                </Button>
+                              </div>
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={isUpdating || isDeleting}
+                                aria-label={`Eliminar plan #${rec.id}`}
+                                title="Eliminar plan permanentemente"
+                                onClick={() => setConfirmingDeletePlanId(rec.id)}
+                                className="no-print text-muted hover:bg-risk-high-soft hover:text-risk-high"
+                              >
+                                <Trash2
+                                  aria-hidden="true"
+                                  strokeWidth={1.75}
+                                  className="h-3.5 w-3.5"
+                                />
+                                Eliminar
+                              </Button>
+                            )}
                           </div>
                         </div>
 
                         <div className="p-5 sm:p-6">
+                          {deleteErr && (
+                            <Alert variant="error" className="no-print mb-4 py-2 text-xs">
+                              {deleteErr}
+                            </Alert>
+                          )}
+
                           {copyErrorPlanId === rec.id && (
                             <Alert variant="warning" className="no-print mb-4 py-2 text-xs">
                               No se pudo copiar automáticamente al portapapeles en este navegador.
@@ -1439,6 +1750,7 @@ export function EmployeeDetailPage() {
                                 size="sm"
                                 aria-pressed={rec.status === "descartado"}
                                 disabled={isUpdating}
+                                title="Marca el plan como no aplicado conservándolo en el historial para trazabilidad"
                                 onClick={() =>
                                   void handleUpdateRecommendation(rec, "descartado")
                                 }
@@ -1459,6 +1771,7 @@ export function EmployeeDetailPage() {
                     );
                   })}
                 </div>
+                )
               )}
             </div>
           </Card>
