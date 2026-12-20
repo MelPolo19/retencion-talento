@@ -51,6 +51,7 @@ Si el CSV es inválido → `400` con `{"detail": "...", "errors": [{"row": 5, "c
 (máximo 20 errores listados).
 
 `GET /datasets` → lista de cargas. `GET /datasets/{id}/employees` → lista de empleados de esa carga (ver §3, sin factores).
+`DELETE /datasets/{id}` (rrhh o admin) → `204` sin cuerpo; elimina la carga junto con sus empleados, predicciones y planes asociados en una transacción atómica (`404` si no existe).
 
 ## 3. Riesgo de renuncia (HU13, HU15)
 
@@ -98,6 +99,7 @@ Los tres endpoints requieren el rol `rrhh` o `admin`. En las rutas por empleado,
 | `POST /employees/{employee_id}/recommendation?dataset_id=7` | `201` con el plan generado a partir del riesgo y de los factores SHAP. |
 | `GET /employees/{employee_id}/recommendations?dataset_id=7` | `200` con el historial de esa carga, del plan más reciente al más antiguo. |
 | `PATCH /recommendations/{id}` | `200` con el plan actualizado. El cuerpo acepta `status` (`aplicado` o `descartado`) y `comment` opcional, de hasta 1000 caracteres tras recortar los espacios de los extremos. Si se omite, conserva el comentario anterior. Con `null`, se borra. |
+| `DELETE /recommendations/{id}` | `204` sin cuerpo. Elimina permanentemente la recomendación (`404` si no existe). |
 
 Cada plan devuelto combina el objeto de §5 con estos metadatos:
 

@@ -528,4 +528,56 @@ describe("EmployeeDetailPage", () => {
     await user.click(screen.getByRole("button", { name: "Imprimir" }));
     expect(printSpy).toHaveBeenCalledTimes(1);
   });
+
+  it("colapsa planes descartados por defecto, permite filtrarlos/expandirlos y eliminar un plan tras confirmación", async () => {
+    const user = userEvent.setup();
+    const discardedPlan: RecommendationResponse = {
+      ...SAMPLE_RECOMMENDATION,
+      id: 40,
+      status: "descartado",
+      comment: "Aumento ya programado en enero.",
+      resumen: "Resumen del plan descartado.",
+    };
+    const activePlan: RecommendationResponse = {
+      ...SAMPLE_RECOMMENDATION,
+      id: 41,
+      status: "pendiente",
+      resumen: "Resumen del plan activo.",
+    };
+
+    vi.spyOn(api, "getEmployeeRisk").mockResolvedValueOnce(SAMPLE_RISK_DETAIL);
+    vi.spyOn(api, "listRecommendations").mockResolvedValueOnce([activePlan, discardedPlan]);
+    const deleteSpy = vi.spyOn(api, "deleteRecommendation").mockResolvedValueOnce(undefined);
+
+    renderEmployeeDetailPage();
+
+    expect(await screen.findByText("Resumen del plan activo.")).toBeInTheDocument();
+    // El plan descartado aparece colapsado mostrando su motivo y ocultando sus acciones
+    expect(
+      screen.getByText("Motivo registrado: Aumento ya programado en enero."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Resumen del plan descartado.")).not.toBeInTheDocument();
+
+    // Expandir plan descartado
+    await user.click(screen.getByRole("button", { name: "Ver plan" }));
+    expect(screen.getByText("Resumen del plan descartado.")).toBeInTheDocument();
+
+    // Filtro por Activos oculta el descartado
+    await user.click(screen.getByRole("button", { name: "Activos (1)" }));
+    expect(screen.getByText("Resumen del plan activo.")).toBeInTheDocument();
+    expect(screen.queryByText("Resumen del plan descartado.")).not.toBeInTheDocument();
+
+    // Volver a Descartados y eliminarlo con confirmación inline
+    await user.click(screen.getByRole("button", { name: "Descartados (1)" }));
+    await user.click(screen.getByRole("button", { name: "Eliminar plan #40" }));
+    await user.click(screen.getByRole("button", { name: "Confirmar" }));
+
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith(
+        40,
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+    expect(screen.queryByText("Resumen del plan descartado.")).not.toBeInTheDocument();
+  });
 });

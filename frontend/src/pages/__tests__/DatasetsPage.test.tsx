@@ -245,4 +245,47 @@ describe("DatasetsPage", () => {
     await user.click(screen.getByRole("button", { name: "Calcular riesgo ahora" }));
     await waitFor(() => expect(predictSpy).toHaveBeenCalledWith(9));
   });
+
+  it("permite eliminar una carga tras confirmación inline y cancela sin llamar a la API", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listDatasets").mockResolvedValueOnce([
+      {
+        id: 11,
+        filename: "prueba_vieja.csv",
+        rows: 15,
+        created_at: "2026-11-10T09:00:00Z",
+      },
+      {
+        id: 12,
+        filename: "vigente.csv",
+        rows: 50,
+        created_at: "2026-12-01T10:00:00Z",
+      },
+    ]);
+    const deleteSpy = vi.spyOn(api, "deleteDataset").mockResolvedValueOnce(undefined);
+
+    renderDatasetsPage();
+    await screen.findByText("prueba_vieja.csv");
+
+    await user.click(
+      screen.getByRole("button", { name: "Eliminar carga prueba_vieja.csv" }),
+    );
+    expect(screen.getByText(/¿Eliminar carga y sus planes\?/i)).toBeInTheDocument();
+
+    // Cancelar no llama a la API
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(deleteSpy).not.toHaveBeenCalled();
+
+    // Confirmar elimina la carga de la lista
+    await user.click(
+      screen.getByRole("button", { name: "Eliminar carga prueba_vieja.csv" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Confirmar" }));
+
+    await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith(11));
+    await waitFor(() => {
+      expect(screen.queryByText("prueba_vieja.csv")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("vigente.csv")).toBeInTheDocument();
+  });
 });

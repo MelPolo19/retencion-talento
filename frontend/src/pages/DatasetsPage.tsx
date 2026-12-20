@@ -9,7 +9,7 @@ import {
   type FormEvent,
 } from "react";
 import { Link } from "react-router-dom";
-import { FileSpreadsheet, RefreshCw, Upload } from "lucide-react";
+import { FileSpreadsheet, RefreshCw, Trash2, Upload } from "lucide-react";
 import {
   api,
   isApiError,
@@ -57,6 +57,11 @@ export function DatasetsPage() {
   const [predictingIds, setPredictingIds] = useState<Record<number, boolean>>({});
   const [predictions, setPredictions] = useState<Record<number, PredictionResponse>>({});
   const [predictionErrors, setPredictionErrors] = useState<Record<number, string>>({});
+
+  // Estado de eliminación de cargas (solo una confirmación abierta a la vez)
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
+  const [deletingIds, setDeletingIds] = useState<Record<number, boolean>>({});
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const loadDatasets = useCallback(async () => {
     setListLoading(true);
@@ -182,6 +187,41 @@ export function DatasetsPage() {
       }
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function handleDeleteDataset(dataset: DatasetListItem) {
+    if (deletingIds[dataset.id]) {
+      return;
+    }
+
+    setDeleteError(null);
+    setDeletingIds((prev) => ({ ...prev, [dataset.id]: true }));
+
+    try {
+      await api.deleteDataset(dataset.id);
+      setDatasets((prev) => prev.filter((item) => item.id !== dataset.id));
+      setConfirmingDeleteId((prev) => (prev === dataset.id ? null : prev));
+      setUploadSuccess((prev) => (prev?.id === dataset.id ? null : prev));
+      setPredictions((prev) => {
+        const next = { ...prev };
+        delete next[dataset.id];
+        return next;
+      });
+      setPredictionErrors((prev) => {
+        const next = { ...prev };
+        delete next[dataset.id];
+        return next;
+      });
+      showToast(`Carga "${dataset.filename}" eliminada correctamente.`, "info");
+    } catch (error) {
+      const message = isApiError(error)
+        ? error.detail
+        : "No se pudo eliminar la carga de datos. Inténtalo nuevamente.";
+      setDeleteError(message);
+      setConfirmingDeleteId((prev) => (prev === dataset.id ? null : prev));
+    } finally {
+      setDeletingIds((prev) => ({ ...prev, [dataset.id]: false }));
     }
   }
 
@@ -453,6 +493,12 @@ export function DatasetsPage() {
           </Button>
         </div>
 
+        {deleteError && (
+          <div className="px-5 pt-4 sm:px-6">
+            <Alert variant="error">{deleteError}</Alert>
+          </div>
+        )}
+
         {listLoading && (
           <div
             role="status"
@@ -514,6 +560,8 @@ export function DatasetsPage() {
               <tbody className="divide-y divide-line">
                 {datasets.map((dataset) => {
                   const isPredicting = Boolean(predictingIds[dataset.id]);
+                  const isDeleting = Boolean(deletingIds[dataset.id]);
+                  const isConfirmingDelete = confirmingDeleteId === dataset.id;
                   const prediction = predictions[dataset.id];
                   const predictionError = predictionErrors[dataset.id];
 
@@ -532,29 +580,77 @@ export function DatasetsPage() {
                           {formatDateTime(dataset.created_at)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">
-                          <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                            <Link
-                              to={`/datasets/${dataset.id}/employees`}
-                              state={{
-                                datasetFilename: dataset.filename,
-                                threshold: prediction?.threshold ?? null,
-                              }}
-                              className={buttonClasses({
-                                variant: "link",
-                                size: "sm",
-                              })}
+                          {isConfirmingDelete ? (
+                            <div
+                              role="group"
+                              aria-label={`Confirmar eliminación de ${dataset.filename}`}
+                              className="inline-flex flex-wrap items-center justify-end gap-2"
                             >
-                              Ver empleados
-                            </Link>
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              loading={isPredicting}
-                              onClick={() => void handlePredict(dataset.id)}
-                            >
-                              {isPredicting ? "Calculando…" : "Calcular riesgo"}
-                            </Button>
-                          </div>
+                              <span className="text-xs font-medium text-risk-high">
+                                ¿Eliminar carga y sus planes?
+                              </span>
+                              <Button
+                                variant="danger"
+                                size="sm"
+                                loading={isDeleting}
+                                onClick={() => void handleDeleteDataset(dataset)}
+                              >
+                                {isDeleting ? "Eliminando…" : "Confirmar"}
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                disabled={isDeleting}
+                                onClick={() => setConfirmingDeleteId(null)}
+                              >
+                                Cancelar
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                              <Link
+                                to={`/datasets/${dataset.id}/employees`}
+                                state={{
+                                  datasetFilename: dataset.filename,
+                                  threshold: prediction?.threshold ?? null,
+                                }}
+                                className={buttonClasses({
+                                  variant: "link",
+                                  size: "sm",
+                                })}
+                              >
+                                Ver empleados
+                              </Link>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                loading={isPredicting}
+                                disabled={isDeleting}
+                                onClick={() => void handlePredict(dataset.id)}
+                              >
+                                {isPredicting ? "Calculando…" : "Calcular riesgo"}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={isPredicting || isDeleting}
+                                aria-label={`Eliminar carga ${dataset.filename}`}
+                                title="Eliminar carga, predicciones y planes asociados"
+                                onClick={() => {
+                                  setDeleteError(null);
+                                  setConfirmingDeleteId(dataset.id);
+                                }}
+                                className="text-muted hover:bg-risk-high-soft hover:text-risk-high"
+                              >
+                                <Trash2
+                                  aria-hidden="true"
+                                  strokeWidth={1.75}
+                                  className="h-3.5 w-3.5"
+                                />
+                                Eliminar
+                              </Button>
+                            </div>
+                          )}
                         </td>
                       </tr>
 

@@ -16,6 +16,7 @@ from fastapi import (
     File,
     HTTPException,
     Query,
+    Response,
     UploadFile,
     status,
 )
@@ -25,7 +26,7 @@ from sqlalchemy.orm import Session
 from backend.app.csv_schema import validate_csv_content
 from backend.app.db import get_db
 from backend.app.deps import require_role
-from backend.app.models import Dataset, Employee, Prediction, User
+from backend.app.models import Dataset, Employee, Prediction, Recommendation, User
 from backend.app.schemas import (
     DatasetListItem,
     DatasetUploadResponse,
@@ -269,3 +270,56 @@ def list_dataset_employees(
         )
         for emp, pred in rows
     ]
+
+
+@router.delete(
+    "/{dataset_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[_auth_dep],
+)
+def delete_dataset(
+    dataset_id: int,
+    current_user: User = Depends(require_role("admin", "rrhh")),
+    db: Session = Depends(get_db),
+) -> Response:
+    """
+    Elimina una carga de datos junto con sus empleados, predicciones y planes asociados
+    en una única transacción atómica.
+    - 204 si se eliminó correctamente.
+    - 404 si el dataset no existe.
+    """
+    dataset = db.get(Dataset, dataset_id)
+    if dataset is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Dataset no encontrado.",
+        )
+
+    try:
+        db.query(Recommendation).filter(
+            Recommendation.dataset_id == dataset_id
+        ).delete(synchronize_session=False)
+        db.query(Prediction).filter(Prediction.dataset_id == dataset_id).delete(
+            synchronize_session=False
+        )
+        db.query(Employee).filter(Employee.dataset_id == dataset_id).delete(
+            synchronize_session=False
+        )
+        db.delete(dataset)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        logger.error(
+            "Error al eliminar dataset_id=%d: %s", dataset_id, type(exc).__name__
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error interno al eliminar la carga de datos.",
+        ) from exc
+
+    logger.info(
+        "Dataset eliminado: dataset_id=%d, user_id=%d",
+        dataset_id,
+        current_user.id,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

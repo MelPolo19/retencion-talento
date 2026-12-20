@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Literal
 
 import pandas as pd
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field, field_validator
@@ -223,3 +223,25 @@ def update_recommendation(
         recommendation_id, dataset_id, user_id,
     )
     return response
+
+
+@router.delete("/recommendations/{recommendation_id}", status_code=204)
+def delete_recommendation(
+    recommendation_id: int,
+    user: User = _auth,
+    db: Session = Depends(get_db),
+) -> Response:
+    """Elimina permanentemente un plan de retención por su identificador."""
+    recommendation = db.get(Recommendation, recommendation_id)
+    if recommendation is None:
+        raise HTTPException(status_code=404, detail="Recomendación no encontrada.")
+
+    dataset_id = recommendation.dataset_id
+    user_id = user.id
+    db.delete(recommendation)
+    db.commit()
+    logger.info(
+        "Recomendación eliminada: recommendation_id=%d, dataset_id=%d, user_id=%d",
+        recommendation_id, dataset_id, user_id,
+    )
+    return Response(status_code=204)

@@ -90,6 +90,16 @@ export const api = {
     });
   },
 
+  deleteDataset(
+    datasetId: number,
+    options?: { signal?: AbortSignal },
+  ): Promise<void> {
+    return apiRequest<void>(`/datasets/${datasetId}`, {
+      method: "DELETE",
+      signal: options?.signal,
+    });
+  },
+
   // Predicción y riesgo (HU13, HU15)
   predictDataset(
     datasetId: number,
@@ -164,6 +174,16 @@ export const api = {
     return apiRequest<RecommendationResponse>(`/recommendations/${recommendationId}`, {
       method: "PATCH",
       body: payload,
+      signal: options?.signal,
+    });
+  },
+
+  deleteRecommendation(
+    recommendationId: number,
+    options?: { signal?: AbortSignal },
+  ): Promise<void> {
+    return apiRequest<void>(`/recommendations/${recommendationId}`, {
+      method: "DELETE",
       signal: options?.signal,
     });
   },

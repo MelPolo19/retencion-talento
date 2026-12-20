@@ -360,3 +360,32 @@ def test_patch_missing_recommendation(api):
         headers=api.headers["rrhh"],
     )
     assert response.status_code == 404
+
+
+def test_delete_recommendation_happy_path_and_logs(api, caplog):
+    plan = create(api).json()
+    path = f"/api/v1/recommendations/{plan['id']}"
+
+    with caplog.at_level(logging.INFO, logger="backend.app.routers.recommendations"):
+        response = api.client.delete(path, headers=api.headers["rrhh"])
+
+    assert response.status_code == 204
+    assert response.content == b""
+    with api.db() as db:
+        assert db.get(Recommendation, plan["id"]) is None
+    assert (
+        f"recommendation_id={plan['id']}, dataset_id={api.dataset_id}, user_id={api.user_id}"
+        in caplog.text
+    )
+
+
+def test_delete_recommendation_errors_and_permissions(api):
+    assert api.client.delete("/api/v1/recommendations/999").status_code == 401
+    assert (
+        api.client.delete("/api/v1/recommendations/999", headers=api.headers["otro"]).status_code
+        == 403
+    )
+    assert (
+        api.client.delete("/api/v1/recommendations/999", headers=api.headers["rrhh"]).status_code
+        == 404
+    )
