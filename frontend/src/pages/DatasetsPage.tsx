@@ -26,6 +26,7 @@ import {
   EmptyState,
   PageHeader,
   Spinner,
+  useToast,
 } from "../components/ui";
 import { MAX_CSV_SIZE_LABEL, validateCsvFile } from "../utils/csvValidation";
 import { formatModelVersion } from "../utils/dashboard";
@@ -35,6 +36,7 @@ const MAX_DISPLAYED_ERRORS = 20;
 
 export function DatasetsPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const { showToast } = useToast();
 
   // Estado de subida de CSV
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -162,6 +164,7 @@ export function DatasetsPage() {
     try {
       const result = await api.uploadDataset(selectedFile);
       setUploadSuccess(result);
+      showToast(`Archivo "${result.filename}" cargado (${result.rows} filas).`, "success");
       setSelectedFile(null);
       setFileError(null);
       if (fileInputRef.current) {
@@ -193,6 +196,10 @@ export function DatasetsPage() {
     try {
       const result = await api.predictDataset(datasetId);
       setPredictions((prev) => ({ ...prev, [datasetId]: result }));
+      showToast(
+        `Riesgo calculado: ${result.at_risk} de ${result.employees} en riesgo elevado.`,
+        "success",
+      );
     } catch (error) {
       const message = isApiError(error)
         ? error.detail
@@ -230,18 +237,18 @@ export function DatasetsPage() {
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
               className={[
-                "rounded-card border border-dashed p-5 transition-colors sm:p-6",
+                "rounded-card border-2 border-dashed p-5 transition-all duration-150 sm:p-6",
                 isDragging
-                  ? "border-brand bg-brand-soft/45"
-                  : "border-brand/35 bg-canvas/60 hover:border-brand/55",
+                  ? "border-brand bg-brand-soft/60 ring-4 ring-brand/10"
+                  : "border-brand/25 bg-gradient-to-b from-canvas/80 to-canvas/40 hover:border-brand/45",
               ].join(" ")}
             >
-              <div className="flex items-start gap-3">
+              <div className="flex items-start gap-3.5">
                 <div
                   aria-hidden="true"
-                  className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-brand/15 bg-brand-soft text-brand"
+                  className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-brand/15 bg-surface text-brand shadow-button dark:border-brand-400/25 dark:text-brand-300"
                 >
-                  <Upload strokeWidth={1.5} className="h-4 w-4" />
+                  <Upload strokeWidth={1.75} className="h-5 w-5" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <label
@@ -267,7 +274,7 @@ export function DatasetsPage() {
                 aria-describedby="csv-file-help"
                 disabled={uploading}
                 onChange={handleFileChange}
-                className="mt-4 block w-full cursor-pointer rounded-control border border-line bg-surface text-sm text-ink file:mr-4 file:cursor-pointer file:border-0 file:border-r file:border-line file:bg-brand-soft file:px-4 file:py-2 file:text-xs file:font-medium file:text-brand hover:file:bg-brand/15 disabled:cursor-not-allowed disabled:opacity-60"
+                className="mt-4 block w-full cursor-pointer rounded-control border border-line bg-surface text-sm text-ink file:mr-4 file:cursor-pointer file:border-0 file:border-r file:border-line file:bg-brand-soft file:px-4 file:py-2 file:text-xs file:font-medium file:text-brand hover:file:bg-brand/15 disabled:cursor-not-allowed disabled:opacity-60 dark:file:text-brand-300"
               />
 
               {selectedFile && !fileError && (
@@ -420,7 +427,12 @@ export function DatasetsPage() {
       </div>
 
       {/* Sección inferior: historial de cargas */}
-      <Card as="section" padding="none" aria-labelledby="datasets-list-heading">
+      <Card
+        as="section"
+        padding="none"
+        aria-labelledby="datasets-list-heading"
+        className="overflow-hidden"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
           <div>
             <h3 id="datasets-list-heading" className="text-section-title text-ink">
@@ -560,21 +572,21 @@ export function DatasetsPage() {
                             <div
                               role="status"
                               aria-live="polite"
-                              className="grid grid-cols-2 gap-4 rounded-control border border-line bg-surface p-4 sm:grid-cols-4"
+                              className="grid grid-cols-2 gap-3 rounded-xl border border-line/80 bg-surface p-4 shadow-card sm:grid-cols-4"
                             >
-                              <div>
+                              <div className="rounded-control bg-canvas/70 px-3 py-2.5">
                                 <p className="text-xs font-medium text-muted">Empleados</p>
                                 <p className="mt-1 text-xl font-semibold tabular-nums text-ink">
                                   {prediction.employees}
                                 </p>
                               </div>
-                              <div>
+                              <div className="rounded-control bg-risk-high-soft/70 px-3 py-2.5">
                                 <p className="text-xs font-medium text-muted">En riesgo</p>
                                 <p className="mt-1 text-xl font-semibold tabular-nums text-risk-high">
                                   {prediction.at_risk}
                                 </p>
                               </div>
-                              <div>
+                              <div className="rounded-control bg-canvas/70 px-3 py-2.5">
                                 <p className="text-xs font-medium text-muted">Umbral</p>
                                 <p className="mt-1 text-xl font-semibold tabular-nums text-ink">
                                   {prediction.threshold.toFixed(2)}{" "}
@@ -583,7 +595,7 @@ export function DatasetsPage() {
                                   </span>
                                 </p>
                               </div>
-                              <div>
+                              <div className="rounded-control bg-brand-soft/60 px-3 py-2.5">
                                 <p className="text-xs font-medium text-muted">
                                   Versión del modelo
                                 </p>

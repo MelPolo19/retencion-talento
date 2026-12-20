@@ -41,7 +41,7 @@ const VARIANT_STYLES: Record<
     defaultRole: "status",
   },
   info: {
-    container: "border-brand/20 bg-brand-soft text-brand",
+    container: "border-brand/20 bg-brand-soft text-brand dark:border-brand-400/25 dark:text-brand-300",
     icon: Info,
     defaultRole: "status",
   },
@@ -61,7 +61,7 @@ export function Alert({
   const resolvedRole = role ?? config.defaultRole;
 
   const classes = [
-    "flex flex-wrap items-start justify-between gap-3 rounded-control border px-4 py-3 text-sm",
+    "flex flex-wrap items-start justify-between gap-3 rounded-card border px-4 py-3.5 text-sm shadow-card",
     config.container,
     className,
   ]
@@ -75,8 +75,13 @@ export function Alert({
       className={classes}
       {...rest}
     >
-      <div className="flex min-w-0 flex-1 items-start gap-2.5">
-        <Icon aria-hidden="true" strokeWidth={1.5} className="mt-0.5 h-4 w-4 shrink-0" />
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <span
+          aria-hidden="true"
+          className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface/80 ring-1 ring-current/15"
+        >
+          <Icon strokeWidth={1.75} className="h-3.5 w-3.5" />
+        </span>
         <div className="min-w-0 flex-1">
           {title && <p className="font-semibold">{title}</p>}
           <div className={title ? "mt-0.5 text-ink" : "font-medium"}>{children}</div>

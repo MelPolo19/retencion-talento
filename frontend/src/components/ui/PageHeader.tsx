@@ -45,16 +45,16 @@ export function PageHeader({
           <Link
             to={backTo}
             state={backState}
-            className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium text-brand transition-colors hover:text-brand-hover hover:underline"
+            className="mb-2.5 inline-flex items-center gap-1.5 rounded-full border border-line/80 bg-surface px-3 py-1 text-xs font-medium text-muted shadow-button transition-all hover:border-brand/35 hover:text-brand dark:hover:border-brand-400/40 dark:hover:text-brand-300"
           >
-            <ArrowLeft aria-hidden="true" strokeWidth={1.5} className="h-4 w-4" />
+            <ArrowLeft aria-hidden="true" strokeWidth={1.75} className="h-3.5 w-3.5" />
             {backLabel}
           </Link>
         )}
         <div className="flex flex-wrap items-center gap-3">
           <Heading
             id={headingId}
-            className="font-serif text-page-title text-ink sm:text-[1.875rem]"
+            className="font-serif text-page-title text-ink sm:text-[2rem]"
           >
             {title}
           </Heading>

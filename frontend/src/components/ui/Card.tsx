@@ -18,7 +18,7 @@ const PADDING_CLASSES: Record<CardPadding, string> = {
   lg: "p-6 sm:p-8",
 };
 
-/** Tarjeta plana con borde fino de 1px y radio contenido de 8px. */
+/** Tarjeta elevada con borde fino y sombra suave. */
 export function Card({
   as = "div",
   padding = "md",
@@ -28,7 +28,7 @@ export function Card({
 }: CardProps) {
   const Component = as;
   const classes = [
-    "rounded-card border border-line bg-surface",
+    "rounded-card border border-line/90 bg-surface shadow-card transition-shadow duration-200",
     PADDING_CLASSES[padding],
     className,
   ]

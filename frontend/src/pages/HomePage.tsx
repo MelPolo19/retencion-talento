@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { FileSpreadsheet, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  Cpu,
+  FileSpreadsheet,
+  SlidersHorizontal,
+  Users,
+} from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -21,6 +27,7 @@ import {
 } from "../api";
 import {
   Alert,
+  AnimatedNumber,
   Badge,
   Button,
   buttonClasses,
@@ -29,6 +36,7 @@ import {
   PageHeader,
   ProbabilityBar,
   Spinner,
+  useToast,
 } from "../components/ui";
 import {
   buildDepartmentChartAriaLabel,
@@ -47,15 +55,10 @@ import {
 } from "../utils/dashboard";
 import { formatDateTime, formatPercent1 } from "../utils/format";
 import { truncateAxisLabel, useIsCompactScreen } from "../utils/useIsCompactScreen";
+import { useTheme } from "../theme/ThemeContext";
 
 const TOP_RISK_LIMIT = 10;
 const CHART_FONT_FAMILY = '"Inter Variable", "Inter", system-ui, sans-serif';
-const CHART_AXIS_TICK = {
-  fill: "#475467",
-  fontSize: 12,
-  fontFamily: CHART_FONT_FAMILY,
-};
-const CHART_AXIS_LINE = { stroke: "#e4e2dc", strokeWidth: 1 };
 
 function formatDatasetOptionLabel(dataset: DatasetListItem): string {
   return `${dataset.filename} (${dataset.rows} filas · ${formatDateTime(dataset.created_at)})`;
@@ -77,7 +80,7 @@ function HistogramTooltip({ active, payload, threshold }: HistogramTooltipProps)
   }
 
   return (
-    <div className="rounded-control border border-line bg-surface px-3 py-2.5 text-xs">
+    <div className="rounded-xl border border-line/90 bg-surface/95 px-3.5 py-2.5 text-xs shadow-tooltip backdrop-blur-sm">
       <p className="font-semibold text-ink">Tramo {bin.label}</p>
       <p className="mt-1 text-ink">
         Total: <span className="font-semibold tabular-nums">{bin.count}</span>{" "}
@@ -113,7 +116,7 @@ function DepartmentTooltip({ active, payload }: DepartmentTooltipProps) {
   }
 
   return (
-    <div className="rounded-control border border-line bg-surface px-3 py-2.5 text-xs">
+    <div className="rounded-xl border border-line/90 bg-surface/95 px-3.5 py-2.5 text-xs shadow-tooltip backdrop-blur-sm">
       <p className="font-semibold text-ink">{stat.department}</p>
       <p className="mt-1 text-risk-high">
         Riesgo elevado:{" "}
@@ -147,6 +150,25 @@ export function HomePage() {
   const dashboardAbortRef = useRef<AbortController | null>(null);
   const predictAbortRef = useRef<AbortController | null>(null);
   const isCompact = useIsCompactScreen();
+  const { isDark } = useTheme();
+  const { showToast } = useToast();
+
+  const chartAxisTick = useMemo(
+    () => ({
+      fill: isDark ? "#94a3b8" : "#475569",
+      fontSize: 12,
+      fontFamily: CHART_FONT_FAMILY,
+    }),
+    [isDark],
+  );
+  const chartAxisLine = useMemo(
+    () => ({ stroke: isDark ? "#23314f" : "#e2e8f0", strokeWidth: 1 }),
+    [isDark],
+  );
+  const chartGridStroke = isDark ? "#23314f" : "#e2e8f0";
+  const chartCursorFill = isDark ? "#1a2c4e" : "#eff4fb";
+  const chartRefLineStroke = isDark ? "#94a3b8" : "#475569";
+  const chartRefLabelFill = isDark ? "#f1f5f9" : "#0f172a";
 
   const loadDatasets = useCallback(async () => {
     datasetsAbortRef.current?.abort();
@@ -276,6 +298,7 @@ export function HomePage() {
       if (controller.signal.aborted) {
         return;
       }
+      showToast("Cálculo de riesgo completado.", "success");
       await loadDashboardData(selectedDatasetId);
     } catch (err) {
       if (isAbortError(err) || controller.signal.aborted) {
@@ -425,16 +448,34 @@ export function HomePage() {
         />
       )}
 
-      {/* Estado de carga de empleados e información del modelo */}
+      {/* Estado de carga de empleados e información del modelo (skeleton estructurado) */}
       {!datasetsLoading && !datasetsError && selectedDatasetId !== null && dashboardLoading && (
-        <Card
-          role="status"
-          aria-live="polite"
-          className="flex items-center gap-3 text-sm text-muted"
-        >
-          <Spinner size="sm" className="text-brand" />
-          Cargando indicadores del panel de riesgo…
-        </Card>
+        <div role="status" aria-live="polite" className="space-y-6">
+          <Card className="flex items-center gap-3 text-sm text-muted">
+            <Spinner size="sm" className="text-brand dark:text-brand-300" />
+            Cargando indicadores del panel de riesgo…
+          </Card>
+          <div aria-hidden="true" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[0, 1, 2, 3].map((idx) => (
+              <Card key={idx} padding="md" className="animate-pulse space-y-3 motion-reduce:animate-none">
+                <div className="flex items-center justify-between">
+                  <div className="h-3.5 w-28 rounded bg-line/80" />
+                  <div className="h-9 w-9 rounded-xl bg-line/60" />
+                </div>
+                <div className="h-8 w-20 rounded bg-line/80" />
+                <div className="h-3 w-36 rounded bg-line/60" />
+              </Card>
+            ))}
+          </div>
+          <div aria-hidden="true" className="grid gap-6 lg:grid-cols-2">
+            {[0, 1].map((idx) => (
+              <Card key={idx} padding="md" className="animate-pulse space-y-4 motion-reduce:animate-none">
+                <div className="h-4 w-48 rounded bg-line/80" />
+                <div className="h-56 w-full rounded-xl bg-line/50" />
+              </Card>
+            ))}
+          </div>
+        </div>
       )}
 
       {/* Error al cargar datos del panel */}
@@ -534,54 +575,120 @@ export function HomePage() {
             {/* Tarjetas de indicadores */}
             <div
               aria-label="Indicadores principales"
-              className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+              className="stagger-kpi grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
             >
-              <Card as="article" padding="md" className="flex flex-col justify-between">
-                <p className="text-label text-muted">Total de empleados</p>
-                <p className="mt-2 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
-                  {kpis.totalEmployees}
+              <Card
+                as="article"
+                padding="md"
+                className="flex flex-col justify-between hover:shadow-card-hover"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-label text-muted">Total de empleados</p>
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand dark:text-brand-300"
+                  >
+                    <Users strokeWidth={1.75} className="h-4 w-4" />
+                  </span>
+                </div>
+                <p className="mt-3 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
+                  <AnimatedNumber value={kpis.totalEmployees} />
                 </p>
-                <p className="mt-1.5 text-xs text-muted">
+                <p className="mt-2 text-xs text-muted">
                   Colaboradores evaluados en la carga
                 </p>
               </Card>
 
-              <Card as="article" padding="md" className="flex flex-col justify-between">
-                <p className="text-label text-muted">Empleados en riesgo</p>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <Card
+                as="article"
+                padding="md"
+                className="flex flex-col justify-between border-risk-high/20 bg-gradient-to-br from-surface via-surface to-risk-high-soft/45 hover:shadow-card-hover"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-label text-muted">Empleados en riesgo</p>
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-risk-high-soft text-risk-high ring-1 ring-risk-high/15"
+                  >
+                    <AlertTriangle strokeWidth={1.75} className="h-4 w-4" />
+                  </span>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-baseline gap-1.5">
                     <p className="font-sans text-3xl font-semibold tracking-tight tabular-nums text-risk-high">
-                      {kpis.atRiskCount}
+                      <AnimatedNumber value={kpis.atRiskCount} />
                     </p>
                     <span className="text-sm font-medium tabular-nums text-muted">
-                      ({formatPercent1(kpis.atRiskRate)})
+                      (
+                      <AnimatedNumber
+                        value={kpis.atRiskRate}
+                        format={formatPercent1}
+                      />
+                      )
                     </span>
                   </div>
                   <Badge variant="alto">Riesgo elevado</Badge>
                 </div>
-                <p className="mt-1.5 text-xs text-muted">
-                  Riesgo bajo: {kpis.lowRiskCount} colaboradores
-                </p>
+                <div className="mt-2.5 space-y-1.5">
+                  <div
+                    aria-hidden="true"
+                    className="h-1.5 w-full overflow-hidden rounded-full bg-risk-high/15"
+                  >
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#dc2626] to-risk-high transition-all duration-300"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, kpis.atRiskRate * 100))}%`,
+                      }}
+                    />
+                  </div>
+                  <p className="text-xs text-muted">
+                    Riesgo bajo: {kpis.lowRiskCount} colaboradores
+                  </p>
+                </div>
               </Card>
 
-              <Card as="article" padding="md" className="flex flex-col justify-between">
-                <p className="text-label text-muted">Umbral del modelo</p>
-                <p className="mt-2 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
+              <Card
+                as="article"
+                padding="md"
+                className="flex flex-col justify-between hover:shadow-card-hover"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-label text-muted">Umbral del modelo</p>
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-canvas text-muted ring-1 ring-line"
+                  >
+                    <SlidersHorizontal strokeWidth={1.75} className="h-4 w-4" />
+                  </span>
+                </div>
+                <p className="mt-3 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
                   {kpis.threshold !== null ? formatPercent1(kpis.threshold) : "—"}
                 </p>
-                <p className="mt-1.5 text-xs text-muted">
+                <p className="mt-2 text-xs text-muted">
                   {kpis.threshold !== null
                     ? `Valor de corte: ${kpis.threshold.toFixed(2)}`
                     : "Umbral no disponible"}
                 </p>
               </Card>
 
-              <Card as="article" padding="md" className="flex flex-col justify-between">
-                <p className="text-label text-muted">Versión del modelo</p>
-                <p className="mt-2 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
+              <Card
+                as="article"
+                padding="md"
+                className="flex flex-col justify-between hover:shadow-card-hover"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-label text-muted">Versión del modelo</p>
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand dark:text-brand-300"
+                  >
+                    <Cpu strokeWidth={1.75} className="h-4 w-4" />
+                  </span>
+                </div>
+                <p className="mt-3 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
                   {formatModelVersion(kpis.modelVersion)}
                 </p>
-                <p className="mt-1.5 text-xs text-muted">
+                <p className="mt-2 text-xs text-muted">
                   {formatModelVariant(modelInfo?.variant)}
                 </p>
               </Card>
@@ -635,10 +742,20 @@ export function HomePage() {
                       data={histogramBins}
                       margin={{ top: 24, right: 16, left: 0, bottom: 28 }}
                     >
+                      <defs>
+                        <linearGradient id="homeLowRiskGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#10b981" stopOpacity={0.92} />
+                          <stop offset="100%" stopColor="#067647" stopOpacity={0.95} />
+                        </linearGradient>
+                        <linearGradient id="homeHighRiskGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#dc2626" stopOpacity={0.92} />
+                          <stop offset="100%" stopColor="#b42318" stopOpacity={0.96} />
+                        </linearGradient>
+                      </defs>
                       <CartesianGrid
                         strokeDasharray="2 3"
-                        stroke="#e4e2dc"
-                        strokeOpacity={0.75}
+                        stroke={chartGridStroke}
+                        strokeOpacity={0.85}
                         vertical={false}
                       />
                       <XAxis
@@ -647,44 +764,44 @@ export function HomePage() {
                         textAnchor="end"
                         interval={1}
                         height={62}
-                        axisLine={CHART_AXIS_LINE}
+                        axisLine={chartAxisLine}
                         tickLine={false}
-                        tick={CHART_AXIS_TICK}
+                        tick={chartAxisTick}
                       />
                       <YAxis
                         allowDecimals={false}
                         axisLine={false}
                         tickLine={false}
-                        tick={CHART_AXIS_TICK}
+                        tick={chartAxisTick}
                       />
                       <Tooltip
-                        cursor={{ fill: "#f0f4fa", opacity: 0.7 }}
+                        cursor={{ fill: chartCursorFill, opacity: 0.8 }}
                         content={<HistogramTooltip threshold={kpis.threshold} />}
                       />
                       <Bar
                         dataKey="lowRiskCount"
                         stackId="prob"
                         name="Riesgo bajo"
-                        fill="#067647"
-                        radius={[2, 2, 0, 0]}
+                        fill="url(#homeLowRiskGrad)"
+                        radius={[3, 3, 0, 0]}
                       />
                       <Bar
                         dataKey="atRiskCount"
                         stackId="prob"
                         name="Riesgo elevado"
-                        fill="#b42318"
-                        radius={[3, 3, 0, 0]}
+                        fill="url(#homeHighRiskGrad)"
+                        radius={[4, 4, 0, 0]}
                       />
                       {thresholdBinLabel !== null && kpis.threshold !== null && (
                         <ReferenceLine
                           x={thresholdBinLabel}
-                          stroke="#475467"
+                          stroke={chartRefLineStroke}
                           strokeDasharray="4 4"
                           strokeWidth={1.5}
                           label={{
                             value: `Umbral ${formatPercent1(kpis.threshold)}`,
                             position: "top",
-                            fill: "#101828",
+                            fill: chartRefLabelFill,
                             fontSize: 12,
                             fontWeight: 500,
                             fontFamily: CHART_FONT_FAMILY,
@@ -731,18 +848,24 @@ export function HomePage() {
                       layout="vertical"
                       margin={{ top: 8, right: 24, left: 8, bottom: 8 }}
                     >
+                      <defs>
+                        <linearGradient id="homeDeptRiskGrad" x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#b42318" stopOpacity={0.92} />
+                          <stop offset="100%" stopColor="#e11d48" stopOpacity={0.88} />
+                        </linearGradient>
+                      </defs>
                       <CartesianGrid
                         strokeDasharray="2 3"
-                        stroke="#e4e2dc"
-                        strokeOpacity={0.75}
+                        stroke={chartGridStroke}
+                        strokeOpacity={0.85}
                         horizontal={false}
                       />
                       <XAxis
                         type="number"
                         allowDecimals={false}
-                        axisLine={CHART_AXIS_LINE}
+                        axisLine={chartAxisLine}
                         tickLine={false}
-                        tick={CHART_AXIS_TICK}
+                        tick={chartAxisTick}
                       />
                       <YAxis
                         type="category"
@@ -755,18 +878,18 @@ export function HomePage() {
                         }
                         axisLine={false}
                         tickLine={false}
-                        tick={CHART_AXIS_TICK}
+                        tick={chartAxisTick}
                       />
                       <Tooltip
-                        cursor={{ fill: "#f0f4fa", opacity: 0.7 }}
+                        cursor={{ fill: chartCursorFill, opacity: 0.8 }}
                         content={<DepartmentTooltip />}
                       />
                       <Bar
                         dataKey="atRiskCount"
                         name="Riesgo elevado"
-                        fill="#b42318"
-                        radius={[0, 3, 3, 0]}
-                        barSize={20}
+                        fill="url(#homeDeptRiskGrad)"
+                        radius={[0, 6, 6, 0]}
+                        barSize={22}
                       />
                     </BarChart>
                   </ResponsiveContainer>
@@ -795,7 +918,7 @@ export function HomePage() {
                           }}
                           className="group flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs transition-colors hover:bg-brand-soft/45"
                         >
-                          <span className="font-medium text-ink group-hover:text-brand">
+                          <span className="font-medium text-ink group-hover:text-brand dark:group-hover:text-brand-300">
                             {stat.department}
                           </span>
                           <span className="inline-flex items-center gap-2 tabular-nums text-muted">
@@ -811,7 +934,7 @@ export function HomePage() {
                             </span>
                             <span
                               aria-hidden="true"
-                              className="text-brand opacity-70 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100"
+                              className="text-brand opacity-70 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100 dark:text-brand-300"
                             >
                               →
                             </span>
@@ -825,7 +948,12 @@ export function HomePage() {
             </div>
 
             {/* Tabla "Mayor riesgo" (top 10) */}
-            <Card as="section" padding="none" aria-labelledby="top-risk-heading">
+            <Card
+              as="section"
+              padding="none"
+              aria-labelledby="top-risk-heading"
+              className="overflow-hidden"
+            >
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
                 <div>
                   <h3 id="top-risk-heading" className="text-section-title text-ink">

@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, isAbortError, isApiError } from "../api";
 import { useAuth } from "../auth/AuthContext";
-import { Alert, Badge, Button, Card, PageHeader, PasswordInput } from "../components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  PageHeader,
+  PasswordInput,
+  useToast,
+} from "../components/ui";
 import { formatRoleLabel } from "../utils/format";
 
 const PASSWORD_MIN_LENGTH = 10;
@@ -34,6 +42,7 @@ function mapChangePasswordError(error: unknown): string {
 
 export function AccountPage() {
   const { user } = useAuth();
+  const { showToast } = useToast();
 
   const currentPasswordRef = useRef<HTMLInputElement | null>(null);
   const newPasswordRef = useRef<HTMLInputElement | null>(null);
@@ -129,6 +138,7 @@ export function AccountPage() {
       }
 
       setSuccessMessage("Contraseña actualizada correctamente.");
+      showToast("Contraseña actualizada correctamente.", "success");
     } catch (error) {
       if (isAbortError(error) || controller.signal.aborted) {
         return;
@@ -152,9 +162,28 @@ export function AccountPage() {
 
       {user && (
         <Card as="section" padding="md" aria-labelledby="account-info-heading">
-          <h3 id="account-info-heading" className="text-section-title text-ink">
-            Datos de la cuenta
-          </h3>
+          <div className="flex items-center gap-3.5 border-b border-line/80 pb-4">
+            <span
+              aria-hidden="true"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 text-sm font-semibold text-white shadow-button ring-2 ring-brand-100"
+            >
+              {user.name
+                .trim()
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((part) => part[0]?.toUpperCase() ?? "")
+                .join("") || "U"}
+            </span>
+            <div className="min-w-0">
+              <h3 id="account-info-heading" className="text-section-title text-ink">
+                Datos de la cuenta
+              </h3>
+              <p className="text-xs text-muted">
+                Información vinculada a tu sesión institucional activa.
+              </p>
+            </div>
+          </div>
           <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
             <div>
               <dt className="text-label text-muted">Nombre</dt>
