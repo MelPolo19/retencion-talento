@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { isApiError } from "../api";
 import { useAuth } from "../auth/AuthContext";
-import { Alert, Button, Card } from "../components/ui";
+import { Alert, Button, Card, PasswordInput } from "../components/ui";
 
 interface LocationState {
   from?: { pathname?: string };
@@ -197,17 +197,17 @@ export function LoginPage() {
               <label htmlFor="login-password" className="block text-label text-ink">
                 Contraseña
               </label>
-              <input
+              <PasswordInput
                 id="login-password"
                 name="password"
-                type="password"
                 autoComplete="current-password"
                 required
                 disabled={submitting}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Ingresa tu contraseña"
-                className="mt-1.5 block w-full rounded-control border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas"
+                wrapperClassName="mt-1.5"
+                className="block w-full rounded-control border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas"
               />
             </div>
 

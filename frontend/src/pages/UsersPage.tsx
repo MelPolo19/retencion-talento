@@ -4,6 +4,7 @@ import {
   api,
   isAbortError,
   isApiError,
+  type UserPatchRequest,
   type UserResponse,
   type UserRole,
 } from "../api";
@@ -15,6 +16,7 @@ import {
   Card,
   EmptyState,
   PageHeader,
+  PasswordInput,
   Spinner,
 } from "../components/ui";
 import { formatRoleLabel } from "../utils/format";
@@ -26,7 +28,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function mapUsersError(
   error: unknown,
-  context: "list" | "create" | "update" | "reset",
+  context: "list" | "create" | "update" | "reset" | "edit",
 ): string {
   if (isApiError(error)) {
     switch (error.status) {
@@ -62,7 +64,9 @@ function mapUsersError(
               ? "No se pudo crear el usuario. Inténtalo nuevamente."
               : context === "reset"
                 ? "No se pudo restablecer la contraseña. Inténtalo nuevamente."
-                : "No se pudo actualizar el estado del usuario. Inténtalo nuevamente.")
+                : context === "edit"
+                  ? "No se pudieron guardar los cambios del usuario. Inténtalo nuevamente."
+                  : "No se pudo actualizar el estado del usuario. Inténtalo nuevamente.")
         );
     }
   }
@@ -78,7 +82,7 @@ function getRoleDisplay(role: UserResponse["role"]): string {
 }
 
 export function UsersPage() {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, updateUserName } = useAuth();
   const currentUserEmail = currentUser?.email.trim().toLowerCase() ?? null;
 
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
@@ -86,6 +90,7 @@ export function UsersPage() {
   const listAbortRef = useRef<AbortController | null>(null);
   const createAbortRef = useRef<AbortController | null>(null);
   const resetAbortRef = useRef<AbortController | null>(null);
+  const editAbortRef = useRef<AbortController | null>(null);
   const updateAbortControllersRef = useRef<Map<number, AbortController>>(new Map());
 
   // Estado de lista de usuarios
@@ -98,11 +103,21 @@ export function UsersPage() {
   const [updatingUserIds, setUpdatingUserIds] = useState<Record<number, boolean>>({});
   const [statusError, setStatusError] = useState<string | null>(null);
 
+  // Estado de edición inline de nombre y rol (solo un formulario abierto a la vez)
+  const [editingUserId, setEditingUserId] = useState<number | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editRole, setEditRole] = useState<UserRole>("rrhh");
+  const [editSubmitting, setEditSubmitting] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editSuccess, setEditSuccess] = useState<string | null>(null);
+
   // Estado de restablecimiento de contraseña inline (solo un formulario abierto a la vez)
   const [resettingUserId, setResettingUserId] = useState<number | null>(null);
   const [resetSubmitting, setResetSubmitting] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetSuccess, setResetSuccess] = useState<string | null>(null);
+  const [createPasswordVisibilityReset, setCreatePasswordVisibilityReset] = useState(0);
+  const [resetPasswordVisibilityReset, setResetPasswordVisibilityReset] = useState(0);
 
   // Estado del formulario "Crear usuario" (la contraseña nunca se guarda en estado)
   const [name, setName] = useState("");
@@ -130,11 +145,15 @@ export function UsersPage() {
     listAbortRef.current = controller;
 
     resetAbortRef.current?.abort();
+    editAbortRef.current?.abort();
     clearResetPasswordInput();
 
     setListLoading(true);
     setListError(null);
     setConfirmingDeactivateId(null);
+    setEditingUserId(null);
+    setEditSubmitting(false);
+    setEditError(null);
     setResettingUserId(null);
     setResetSubmitting(false);
     setResetError(null);
@@ -169,6 +188,7 @@ export function UsersPage() {
     return () => {
       createAbortRef.current?.abort();
       resetAbortRef.current?.abort();
+      editAbortRef.current?.abort();
       for (const controller of updateControllers.values()) {
         controller.abort();
       }
@@ -187,10 +207,12 @@ export function UsersPage() {
     setCreateError(null);
     setCreatedUser(null);
     setResetSuccess(null);
+    setEditSuccess(null);
 
     // Leer contraseña sin recortar (trim) y vaciar el campo de inmediato
     const rawPassword = passwordInputRef.current?.value ?? "";
     clearPasswordInput();
+    setCreatePasswordVisibilityReset((prev) => prev + 1);
 
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
@@ -279,6 +301,8 @@ export function UsersPage() {
     setStatusError(null);
     setResetError(null);
     setResetSuccess(null);
+    setEditError(null);
+    setEditSuccess(null);
     setUpdatingUserIds((prev) => ({ ...prev, [targetUser.id]: true }));
 
     try {
@@ -316,12 +340,115 @@ export function UsersPage() {
     }
   }
 
-  function openResetPasswordForm(targetUserId: number) {
-    if (resetSubmitting) {
+  function openEditForm(targetUser: UserResponse) {
+    if (editSubmitting || resetSubmitting) {
       return;
     }
     clearResetPasswordInput();
     setConfirmingDeactivateId(null);
+    setResettingUserId(null);
+    setStatusError(null);
+    setResetError(null);
+    setResetSuccess(null);
+    setEditError(null);
+    setEditSuccess(null);
+    setEditName(targetUser.name);
+    setEditRole(targetUser.role);
+    setEditingUserId(targetUser.id);
+  }
+
+  function closeEditForm() {
+    if (editSubmitting) {
+      return;
+    }
+    setEditError(null);
+    setEditingUserId(null);
+  }
+
+  async function handleEditSubmit(
+    event: FormEvent<HTMLFormElement>,
+    targetUser: UserResponse,
+  ) {
+    event.preventDefault();
+    if (editSubmitting) {
+      return;
+    }
+
+    const isSelf =
+      currentUserEmail !== null &&
+      targetUser.email.trim().toLowerCase() === currentUserEmail;
+
+    setEditError(null);
+    setEditSuccess(null);
+    setStatusError(null);
+
+    const trimmedName = editName.trim();
+    if (!trimmedName) {
+      setEditError("Ingresa el nombre del usuario.");
+      return;
+    }
+    if (trimmedName.length > NAME_MAX_LENGTH) {
+      setEditError(`El nombre no puede superar los ${NAME_MAX_LENGTH} caracteres.`);
+      return;
+    }
+
+    const payload: UserPatchRequest = {};
+    if (trimmedName !== targetUser.name) {
+      payload.name = trimmedName;
+    }
+    if (!isSelf && editRole !== targetUser.role) {
+      payload.role = editRole;
+    }
+
+    if (Object.keys(payload).length === 0) {
+      setEditingUserId(null);
+      return;
+    }
+
+    editAbortRef.current?.abort();
+    const controller = new AbortController();
+    editAbortRef.current = controller;
+
+    setEditSubmitting(true);
+
+    try {
+      const updated = await api.updateUser(targetUser.id, payload, {
+        signal: controller.signal,
+      });
+
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      setUsers((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      if (isSelf && updated.name !== currentUser?.name) {
+        updateUserName(updated.name);
+      }
+      setEditingUserId(null);
+      setEditSuccess(`Usuario ${updated.name} actualizado correctamente.`);
+    } catch (error) {
+      if (isAbortError(error) || controller.signal.aborted) {
+        return;
+      }
+      setEditError(mapUsersError(error, "edit"));
+    } finally {
+      if (editAbortRef.current === controller && !controller.signal.aborted) {
+        setEditSubmitting(false);
+      }
+    }
+  }
+
+  function openResetPasswordForm(targetUserId: number) {
+    if (resetSubmitting || editSubmitting) {
+      return;
+    }
+    clearResetPasswordInput();
+    setConfirmingDeactivateId(null);
+    setEditingUserId(null);
+    setEditError(null);
+    setEditSuccess(null);
     setStatusError(null);
     setResetError(null);
     setResetSuccess(null);
@@ -357,6 +484,7 @@ export function UsersPage() {
     // Leer contraseña nueva sin recortar (trim) y vaciar el campo de inmediato
     const rawPassword = resetPasswordInputRef.current?.value ?? "";
     clearResetPasswordInput();
+    setResetPasswordVisibilityReset((prev) => prev + 1);
 
     if (rawPassword.length < PASSWORD_MIN_LENGTH) {
       setResetError(
@@ -492,19 +620,20 @@ export function UsersPage() {
               <label htmlFor="create-user-password" className="block text-label text-ink">
                 Contraseña
               </label>
-              <input
+              <PasswordInput
                 ref={passwordInputRef}
                 id="create-user-password"
                 name="password"
-                type="password"
                 autoComplete="new-password"
                 required
                 minLength={PASSWORD_MIN_LENGTH}
                 maxLength={PASSWORD_MAX_LENGTH}
                 aria-describedby="create-user-password-help"
                 disabled={submitting}
+                resetVisibilityTrigger={createPasswordVisibilityReset}
                 placeholder="Mínimo 10 caracteres"
-                className="mt-1.5 block w-full rounded-control border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
+                wrapperClassName="mt-1.5"
+                className="block w-full rounded-control border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
               />
               <p id="create-user-password-help" className="mt-1 text-xs text-muted">
                 Debe tener al menos {PASSWORD_MIN_LENGTH} caracteres.
@@ -560,13 +689,15 @@ export function UsersPage() {
           </Button>
         </div>
 
-        {(statusError || resetError || resetSuccess) && (
+        {(statusError || resetError || editError || resetSuccess || editSuccess) && (
           <div className="space-y-3 px-5 pt-4 sm:px-6">
-            {(statusError || resetError) && (
-              <Alert variant="error">{statusError ?? resetError}</Alert>
+            {(statusError || resetError || editError) && (
+              <Alert variant="error">{statusError ?? resetError ?? editError}</Alert>
             )}
 
-            {resetSuccess && <Alert variant="success">{resetSuccess}</Alert>}
+            {(resetSuccess || editSuccess) && (
+              <Alert variant="success">{resetSuccess ?? editSuccess}</Alert>
+            )}
           </div>
         )}
 
@@ -642,6 +773,7 @@ export function UsersPage() {
                     user.email.trim().toLowerCase() === currentUserEmail;
                   const isUpdating = Boolean(updatingUserIds[user.id]);
                   const isConfirmingDeactivate = confirmingDeactivateId === user.id;
+                  const isEditing = editingUserId === user.id;
                   const isResettingPassword = resettingUserId === user.id;
 
                   return (
@@ -676,6 +808,82 @@ export function UsersPage() {
                           {typeof user.active === "boolean" ? (
                             isSelf ? (
                               <div className="inline-flex flex-col items-end gap-2">
+                                {!isEditing && (
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={editSubmitting || resetSubmitting}
+                                    onClick={() => openEditForm(user)}
+                                  >
+                                    Editar
+                                  </Button>
+                                )}
+
+                                {isEditing && (
+                                  <form
+                                    onSubmit={(event) => void handleEditSubmit(event, user)}
+                                    noValidate
+                                    aria-label={`Editar usuario ${user.name}`}
+                                    className="flex flex-wrap items-center justify-end gap-2 rounded-control border border-line bg-canvas p-2.5 text-left"
+                                  >
+                                    <div>
+                                      <label
+                                        htmlFor={`edit-name-${user.id}`}
+                                        className="sr-only"
+                                      >
+                                        Editar nombre de {user.name}
+                                      </label>
+                                      <input
+                                        id={`edit-name-${user.id}`}
+                                        name="name"
+                                        type="text"
+                                        required
+                                        maxLength={NAME_MAX_LENGTH}
+                                        disabled={editSubmitting}
+                                        value={editName}
+                                        onChange={(event) => setEditName(event.target.value)}
+                                        placeholder="Nombre completo"
+                                        className="w-44 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label
+                                        htmlFor={`edit-role-${user.id}`}
+                                        className="sr-only"
+                                      >
+                                        Editar rol de {user.name}
+                                      </label>
+                                      <select
+                                        id={`edit-role-${user.id}`}
+                                        name="role"
+                                        disabled
+                                        value={editRole}
+                                        title="No puedes cambiar tu propio rol"
+                                        className="rounded-control border border-line bg-canvas px-2.5 py-1.5 text-xs text-muted opacity-70"
+                                      >
+                                        <option value="rrhh">RR. HH.</option>
+                                        <option value="admin">Administrador</option>
+                                      </select>
+                                    </div>
+                                    <Button
+                                      type="submit"
+                                      variant="primary"
+                                      size="sm"
+                                      loading={editSubmitting}
+                                    >
+                                      {editSubmitting ? "Guardando…" : "Guardar"}
+                                    </Button>
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      disabled={editSubmitting}
+                                      onClick={closeEditForm}
+                                    >
+                                      Cancelar
+                                    </Button>
+                                  </form>
+                                )}
+
                                 <div className="inline-flex flex-col items-end gap-1">
                                   <Button
                                     variant="secondary"
@@ -712,6 +920,17 @@ export function UsersPage() {
                             ) : (
                               <div className="inline-flex flex-col items-end gap-2">
                                 <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                                  {!isEditing && (
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      disabled={isUpdating || editSubmitting || resetSubmitting}
+                                      onClick={() => openEditForm(user)}
+                                    >
+                                      Editar
+                                    </Button>
+                                  )}
+
                                   {user.active ? (
                                     isConfirmingDeactivate ? (
                                       <div
@@ -743,10 +962,13 @@ export function UsersPage() {
                                       <Button
                                         variant="secondary"
                                         size="sm"
-                                        disabled={isUpdating}
+                                        disabled={isUpdating || editSubmitting}
                                         onClick={() => {
                                           clearResetPasswordInput();
                                           setResettingUserId(null);
+                                          setEditingUserId(null);
+                                          setEditError(null);
+                                          setEditSuccess(null);
                                           setResetError(null);
                                           setResetSuccess(null);
                                           setStatusError(null);
@@ -761,6 +983,7 @@ export function UsersPage() {
                                       variant="secondary"
                                       size="sm"
                                       loading={isUpdating}
+                                      disabled={editSubmitting}
                                       onClick={() => void handleToggleUserStatus(user, true)}
                                     >
                                       {isUpdating ? "Activando…" : "Activar"}
@@ -771,13 +994,80 @@ export function UsersPage() {
                                     <Button
                                       variant="secondary"
                                       size="sm"
-                                      disabled={isUpdating || resetSubmitting}
+                                      disabled={isUpdating || resetSubmitting || editSubmitting}
                                       onClick={() => openResetPasswordForm(user.id)}
                                     >
                                       Restablecer contraseña
                                     </Button>
                                   )}
                                 </div>
+
+                                {isEditing && (
+                                  <form
+                                    onSubmit={(event) => void handleEditSubmit(event, user)}
+                                    noValidate
+                                    aria-label={`Editar usuario ${user.name}`}
+                                    className="flex flex-wrap items-center justify-end gap-2 rounded-control border border-line bg-canvas p-2.5 text-left"
+                                  >
+                                    <div>
+                                      <label
+                                        htmlFor={`edit-name-${user.id}`}
+                                        className="sr-only"
+                                      >
+                                        Editar nombre de {user.name}
+                                      </label>
+                                      <input
+                                        id={`edit-name-${user.id}`}
+                                        name="name"
+                                        type="text"
+                                        required
+                                        maxLength={NAME_MAX_LENGTH}
+                                        disabled={editSubmitting}
+                                        value={editName}
+                                        onChange={(event) => setEditName(event.target.value)}
+                                        placeholder="Nombre completo"
+                                        className="w-44 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label
+                                        htmlFor={`edit-role-${user.id}`}
+                                        className="sr-only"
+                                      >
+                                        Editar rol de {user.name}
+                                      </label>
+                                      <select
+                                        id={`edit-role-${user.id}`}
+                                        name="role"
+                                        disabled={editSubmitting}
+                                        value={editRole}
+                                        onChange={(event) =>
+                                          setEditRole(event.target.value as UserRole)
+                                        }
+                                        className="rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs text-ink transition-colors hover:border-brand/50 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
+                                      >
+                                        <option value="rrhh">RR. HH.</option>
+                                        <option value="admin">Administrador</option>
+                                      </select>
+                                    </div>
+                                    <Button
+                                      type="submit"
+                                      variant="primary"
+                                      size="sm"
+                                      loading={editSubmitting}
+                                    >
+                                      {editSubmitting ? "Guardando…" : "Guardar"}
+                                    </Button>
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      disabled={editSubmitting}
+                                      onClick={closeEditForm}
+                                    >
+                                      Cancelar
+                                    </Button>
+                                  </form>
+                                )}
 
                                 {isResettingPassword && (
                                   <form
@@ -794,18 +1084,18 @@ export function UsersPage() {
                                     >
                                       Nueva contraseña para {user.name}
                                     </label>
-                                    <input
+                                    <PasswordInput
                                       ref={resetPasswordInputRef}
                                       id={`reset-password-${user.id}`}
                                       name="password"
-                                      type="password"
                                       autoComplete="new-password"
                                       required
                                       minLength={PASSWORD_MIN_LENGTH}
                                       maxLength={PASSWORD_MAX_LENGTH}
                                       disabled={resetSubmitting}
+                                      resetVisibilityTrigger={resetPasswordVisibilityReset}
                                       placeholder="Nueva contraseña (10–128)"
-                                      className="w-48 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
+                                      className="w-52 rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs text-ink placeholder:text-muted/75 transition-colors hover:border-brand/40 focus:border-brand disabled:cursor-not-allowed disabled:bg-canvas disabled:opacity-60"
                                     />
                                     <Button
                                       type="submit"
