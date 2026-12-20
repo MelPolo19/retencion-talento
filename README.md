@@ -4,7 +4,8 @@ Sistema web con Deep Learning e IA generativa que estima el riesgo de renuncia d
 de retención personalizado. Proyecto del curso Ingeniería de Software II (UNS, 2026-2). El documento de referencia es
 `PROYECTO.md`.
 
-**Estado:** Sprint 1 (HU10, datos) completo; Sprint 2 (HU11, HU12, HU15: modelo, MLflow y SHAP) en curso.
+**Estado:** Sprints 1–4 implementados (preparación de datos, modelo MLP + MLflow + SHAP, API FastAPI con Gemini,
+dashboard React/TypeScript, medición de desempeño y reentrenamiento simulado).
 
 ## Estructura
 
@@ -12,24 +13,57 @@ de retención personalizado. Proyecto del curso Ingeniería de Software II (UNS,
 data/raw/            CSV original (no se sube a Git)
 data/processed/      datos procesados y metadata.json (se generan, no se suben)
 models/preprocessor/ preprocesador ajustado (se genera, no se sube)
+models/bundle/       modelo 'champion' empaquetado para que la API arranque tras clonar
 src/retencion/data/  preparación de datos (HU10)
 src/retencion/models/ entrenamiento (HU11), MLflow (HU12) y SHAP (HU15)
-reports/             resultados generados (comparaciones, SHAP); no se suben
-tests/               pruebas automáticas
-docs/dataset.md      documentación del dataset (entregable de HU10)
-docs/modelado.md     protocolo de evaluación, modelos, MLflow y SHAP (Sprint 2)
+src/retencion/service/ servicio de predicción y empaquetado (HU13)
+src/retencion/llm/   integración y validación del plan con Gemini (HU16–HU18)
+backend/app/         API REST en FastAPI (auth, usuarios, CSV, predicciones, planes, exportaciones)
+backend/tests/       pruebas de la API (pytest)
+frontend/            dashboard web en React + TypeScript + Vite + Tailwind + Recharts (Vitest)
+prompts/             prompts versionados del LLM (HU18)
+scripts/             utilidades de muestra, medición de desempeño y reentrenamiento simulado
+reports/             resultados generados localmente; no se suben
+tests/               pruebas automáticas de datos, modelo, servicio y LLM
+docs/                contrato API (api.md), dataset.md, modelado.md y evidencias/
 ```
 
 ## Puesta en marcha
 
-Requiere **Python 3.12 o 3.13** (3.10 a 3.14 también sirven). **No uses Python 3.15 todavía**: PyTorch aún no publica
-paquetes para esa versión. En Windows: `py -3.13 -m venv .venv`.
+Requiere **Python 3.12 o 3.13** (3.10 a 3.14 también sirven) y **Node.js 20+** para el frontend.
+**No uses Python 3.15 todavía**: PyTorch aún no publica paquetes para esa versión. En Windows: `py -3.13 -m venv .venv`.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 pip install -e .
+```
+
+### Variables de entorno y primer administrador
+
+1. Copiar `.env.example` como `.env` y completar `JWT_SECRET` (mínimo 32 caracteres) y `GEMINI_API_KEY` (si se van a
+   generar planes con Gemini). Nunca subir `.env` a Git.
+2. Crear el primer usuario administrador (pide correo, nombre y contraseña por consola):
+
+```bash
+python -m backend.app.create_admin
+```
+
+### Desarrollo (backend + frontend)
+
+En una terminal levantar la API (`http://localhost:8000`, documentación interactiva en `/docs`):
+
+```bash
+uvicorn backend.app.main:app --reload
+```
+
+En otra terminal instalar dependencias y levantar el frontend (`http://localhost:5173`):
+
+```bash
+cd frontend
+npm install
+npm run dev
 ```
 
 ## Obtener el dataset
@@ -65,7 +99,7 @@ Detalle y criterios en `docs/modelado.md`.
 ## Servicio de predicción y plan con IA (Sprint 3)
 
 ```bash
-python -m retencion.service.bundle                 # empaqueta el modelo 'champion' en models/bundle (no se sube a Git)
+python -m retencion.service.bundle                 # reempaqueta el modelo 'champion' en models/bundle
 python -m retencion.service.demo --top 3           # predice y explica a los 3 empleados de mayor riesgo
 python -m retencion.service.demo --top 3 --plan    # además pide a Gemini el plan del primero (usa .env)
 python -m retencion.llm.check                      # prueba de la clave y del modelo de Gemini
@@ -95,12 +129,13 @@ el mismo origen).
 ## Pruebas
 
 ```bash
-pytest
+pytest                      # datos, modelo, servicio, LLM y API (backend/tests)
+cd frontend && npm test     # pruebas unitarias y de componentes (Vitest)
 ```
 
-Las pruebas usan datos sintéticos con el mismo esquema, así que no necesitan el CSV real. Verifican que el reparto
-sea estratificado, que el balanceo ocurra solo en entrenamiento, que el preprocesador se ajuste solo con entrenamiento,
-que la prueba quede intacta y que el resultado sea reproducible.
+Las pruebas usan datos sintéticos con el mismo esquema, así que no necesitan el CSV real ni llamadas reales a Gemini.
+Verifican el pipeline sin fuga de datos, el servicio de predicción, la validación anti-alucinaciones, los endpoints y
+permisos de la API y las vistas del frontend.
 
 ## Medición de desempeño
 
