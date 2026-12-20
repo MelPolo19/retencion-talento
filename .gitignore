@@ -32,6 +32,7 @@ app.db
 node_modules/
 
 dist/
+.vite/
 
 *.db
 data/sample/
