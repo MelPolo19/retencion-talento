@@ -9,7 +9,7 @@ import {
   type FormEvent,
 } from "react";
 import { Link } from "react-router-dom";
-import { FileSpreadsheet, RefreshCw, Trash2, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, RefreshCw, Trash2, Upload } from "lucide-react";
 import {
   api,
   isApiError,
@@ -20,6 +20,7 @@ import {
 } from "../api";
 import {
   Alert,
+  Badge,
   Button,
   buttonClasses,
   Card,
@@ -28,6 +29,7 @@ import {
   Spinner,
   useToast,
 } from "../components/ui";
+import { downloadCsvTemplate } from "../utils/csvTemplate";
 import { MAX_CSV_SIZE_LABEL, validateCsvFile } from "../utils/csvValidation";
 import { formatModelVersion } from "../utils/dashboard";
 import { formatDateTime, formatFileSize, formatPercent } from "../utils/format";
@@ -236,6 +238,13 @@ export function DatasetsPage() {
     try {
       const result = await api.predictDataset(datasetId);
       setPredictions((prev) => ({ ...prev, [datasetId]: result }));
+      setDatasets((prev) =>
+        prev.map((item) =>
+          item.id === datasetId
+            ? { ...item, predicted: true, at_risk_count: result.at_risk }
+            : item,
+        ),
+      );
       showToast(
         `Riesgo calculado: ${result.at_risk} de ${result.employees} en riesgo elevado.`,
         "success",
@@ -250,11 +259,22 @@ export function DatasetsPage() {
     }
   }
 
+  function handleDownloadTemplate() {
+    downloadCsvTemplate();
+    showToast("Plantilla CSV descargada (sin columnas sensibles).", "info");
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Carga de empleados (CSV)"
         description="Sube el archivo CSV con los registros de colaboradores. El sistema valida el esquema antes de almacenar la carga y permite calcular el riesgo de renuncia por lote."
+        actions={
+          <Button variant="outline" size="sm" onClick={handleDownloadTemplate}>
+            <Download aria-hidden="true" strokeWidth={1.75} className="h-3.5 w-3.5" />
+            Descargar plantilla CSV
+          </Button>
+        }
       />
 
       {/* Sección superior: formulario de subida + reglas */}
@@ -547,6 +567,9 @@ export function DatasetsPage() {
                     Filas
                   </th>
                   <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
+                    Estado
+                  </th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium sm:px-5">
                     Fecha de carga
                   </th>
                   <th
@@ -564,6 +587,12 @@ export function DatasetsPage() {
                   const isConfirmingDelete = confirmingDeleteId === dataset.id;
                   const prediction = predictions[dataset.id];
                   const predictionError = predictionErrors[dataset.id];
+                  const isEvaluated = Boolean(prediction) || dataset.predicted === true;
+                  const atRiskSummary =
+                    prediction?.at_risk ??
+                    (typeof dataset.at_risk_count === "number"
+                      ? dataset.at_risk_count
+                      : null);
 
                   return (
                     <Fragment key={dataset.id}>
@@ -575,6 +604,20 @@ export function DatasetsPage() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 tabular-nums text-ink sm:px-5">
                           {dataset.rows} filas
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
+                          {isEvaluated ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge variant="bajo">Evaluada</Badge>
+                              {atRiskSummary !== null && (
+                                <span className="text-xs font-medium tabular-nums text-muted">
+                                  {atRiskSummary} en riesgo
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <Badge variant="medio">Pendiente</Badge>
+                          )}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 tabular-nums text-muted sm:px-5">
                           {formatDateTime(dataset.created_at)}
@@ -656,7 +699,7 @@ export function DatasetsPage() {
 
                       {predictionError && (
                         <tr className="bg-canvas/40">
-                          <td colSpan={4} className="px-4 py-3 sm:px-5">
+                          <td colSpan={5} className="px-4 py-3 sm:px-5">
                             <Alert variant="error">{predictionError}</Alert>
                           </td>
                         </tr>
@@ -664,7 +707,7 @@ export function DatasetsPage() {
 
                       {prediction && (
                         <tr className="bg-canvas/40">
-                          <td colSpan={4} className="px-4 py-3 sm:px-5">
+                          <td colSpan={5} className="px-4 py-3 sm:px-5">
                             <div
                               role="status"
                               aria-live="polite"

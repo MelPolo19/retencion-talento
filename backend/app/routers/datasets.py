@@ -21,6 +21,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import JSONResponse
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from backend.app.csv_schema import validate_csv_content
@@ -192,13 +193,51 @@ async def upload_dataset(
     response_model=list[DatasetListItem],
     dependencies=[_auth_dep],
 )
-def list_datasets(db: Session = Depends(get_db)) -> list[Dataset]:
-    """Lista de cargas de datasets, ordenadas de más recientes a más antiguas."""
-    return (
+def list_datasets(db: Session = Depends(get_db)) -> list[DatasetListItem]:
+    """Lista de cargas de datasets con estado de predicción, ordenadas más recientes primero."""
+    datasets = (
         db.query(Dataset)
         .order_by(Dataset.created_at.desc(), Dataset.id.desc())
         .all()
     )
+
+    if not datasets:
+        return []
+
+    dataset_ids = [ds.id for ds in datasets]
+    stats_rows = (
+        db.query(
+            Prediction.dataset_id,
+            func.count(Prediction.id).label("pred_count"),
+            func.coalesce(
+                func.sum(case((Prediction.at_risk.is_(True), 1), else_=0)),
+                0,
+            ).label("at_risk_count"),
+        )
+        .filter(Prediction.dataset_id.in_(dataset_ids))
+        .group_by(Prediction.dataset_id)
+        .all()
+    )
+    stats_by_id = {
+        row.dataset_id: (int(row.pred_count), int(row.at_risk_count))
+        for row in stats_rows
+    }
+
+    result: list[DatasetListItem] = []
+    for ds in datasets:
+        pred_count, at_risk_count = stats_by_id.get(ds.id, (0, 0))
+        predicted = pred_count > 0
+        result.append(
+            DatasetListItem(
+                id=ds.id,
+                filename=ds.filename,
+                rows=ds.rows,
+                created_at=ds.created_at,
+                predicted=predicted,
+                at_risk_count=at_risk_count if predicted else None,
+            )
+        )
+    return result
 
 
 @router.get(

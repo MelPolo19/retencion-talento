@@ -276,6 +276,8 @@ def get_employee_risk(
     return EmployeeRiskDetailResponse(
         employee_id=detail["employee_id"],
         dataset_id=detail["dataset_id"],
+        department=emp.department,
+        job_role=emp.job_role,
         probability=float(detail["probability"]),
         threshold=float(detail["threshold"]),
         at_risk=bool(detail["at_risk"]),

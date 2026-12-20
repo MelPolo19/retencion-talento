@@ -50,7 +50,7 @@ producción no se conoce). Respuesta `201`:
 Si el CSV es inválido → `400` con `{"detail": "...", "errors": [{"row": 5, "column": "OverTime", "message": "valor no permitido"}]}`
 (máximo 20 errores listados).
 
-`GET /datasets` → lista de cargas. `GET /datasets/{id}/employees` → lista de empleados de esa carga (ver §3, sin factores).
+`GET /datasets` → lista de cargas (`{id, filename, rows, created_at, predicted, at_risk_count}`). `GET /datasets/{id}/employees` → lista de empleados de esa carga (ver §3, sin factores).
 `DELETE /datasets/{id}` (rrhh o admin) → `204` sin cuerpo; elimina la carga junto con sus empleados, predicciones y planes asociados en una transacción atómica (`404` si no existe).
 
 ## 3. Riesgo de renuncia (HU13, HU15)
@@ -72,6 +72,7 @@ Si aún no se ejecutó `POST /datasets/{id}/predict` para la carga, `probability
 ```json
 {
   "employee_id": 1052, "dataset_id": 7,
+  "department": "Sales", "job_role": "Sales Executive",
   "probability": 0.41, "threshold": 0.19, "at_risk": true,
   "model_version": "1",
   "factors": [
