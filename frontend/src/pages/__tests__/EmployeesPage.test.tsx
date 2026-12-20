@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, type EmployeeListItem } from "../../api";
+import { EmployeeDetailPage } from "../EmployeeDetailPage";
 import { EmployeesPage } from "../EmployeesPage";
 
 function renderEmployeesPage(initialEntry = "/datasets/7/employees") {
@@ -852,8 +853,6 @@ describe("EmployeesPage", () => {
       factors: [],
     });
     vi.spyOn(api, "listRecommendations").mockResolvedValueOnce([]);
-
-    const { EmployeeDetailPage } = await import("../EmployeeDetailPage");
 
     render(
       <MemoryRouter

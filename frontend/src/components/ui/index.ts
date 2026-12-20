@@ -11,4 +11,5 @@ export { Card, type CardElement, type CardPadding, type CardProps } from "./Card
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { PageHeader, type PageHeaderProps } from "./PageHeader";
 export { PasswordInput, type PasswordInputProps } from "./PasswordInput";
+export { ProbabilityBar, type ProbabilityBarProps } from "./ProbabilityBar";
 export { Spinner, type SpinnerProps, type SpinnerSize } from "./Spinner";
