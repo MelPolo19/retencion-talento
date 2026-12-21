@@ -30,6 +30,7 @@ from backend.app.db import get_db
 from backend.app.deps import require_role
 from backend.app.models import Dataset, Employee, Prediction, Recommendation, User
 from backend.app.settings_store import (
+    classify_confidence,
     classify_risk_level,
     get_effective_high_risk_threshold,
     get_effective_max_csv_rows,
@@ -475,6 +476,14 @@ def list_dataset_employees(
                     float(pred.probability),
                     float(pred.threshold),
                     high_threshold,
+                )
+                if pred is not None
+                else None
+            ),
+            confidence=(
+                classify_confidence(
+                    float(pred.probability),
+                    float(pred.threshold),
                 )
                 if pred is not None
                 else None

@@ -96,6 +96,7 @@ export interface PredictionResponse {
 export type EmployeeRiskFilter = "alto" | "bajo";
 export type EmployeeSortOption = "probability" | "-probability";
 export type RiskTier = "bajo" | "medio" | "alto";
+export type ConfidenceLevel = "alta" | "media" | "baja";
 
 export interface EmployeeListItem {
   employee_id: number;
@@ -104,6 +105,7 @@ export interface EmployeeListItem {
   probability: number | null;
   at_risk: boolean | null;
   risk_level?: RiskTier | null;
+  confidence?: ConfidenceLevel | null;
 }
 
 export interface RiskFactor {
@@ -125,6 +127,7 @@ export interface EmployeeRiskDetailResponse {
   high_risk_threshold?: number;
   at_risk: boolean;
   risk_level?: RiskTier;
+  confidence?: ConfidenceLevel;
   model_version: string;
   factors: RiskFactor[];
 }

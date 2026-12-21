@@ -884,4 +884,65 @@ describe("EmployeesPage", () => {
     expect(screen.getByLabelText("Buscar")).toHaveValue("701");
     expect(screen.queryByText("EMP-702")).not.toBeInTheDocument();
   });
+
+  it("muestra columna de confianza (HU14) y envía los filtros activos al exportar risk.csv (HU24)", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listDatasetEmployees").mockResolvedValue([
+      {
+        employee_id: 202,
+        job_role: "Sales Executive",
+        department: "Sales",
+        probability: 0.78,
+        at_risk: true,
+        risk_level: "alto",
+        confidence: "alta",
+      },
+      {
+        employee_id: 303,
+        job_role: "Research Scientist",
+        department: "R&D",
+        probability: 0.22,
+        at_risk: true,
+        risk_level: "medio",
+        confidence: "baja",
+      },
+    ]);
+
+    const riskSpy = vi.spyOn(api, "exportRiskCsv").mockResolvedValueOnce({
+      blob: new Blob(["employee_id\r\n202\r\n"], { type: "text/csv" }),
+      filename: "riesgo_dataset_7.csv",
+    });
+
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: vi.fn().mockReturnValue("blob:filtered"),
+      revokeObjectURL: vi.fn(),
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    try {
+      renderEmployeesPage("/datasets/7/employees?risk=alto&dept=Sales&q=202");
+
+      expect(await screen.findByText("EMP-202")).toBeInTheDocument();
+      expect(screen.getByText("Alta")).toBeInTheDocument();
+      expect(screen.getByText("Prioridad alta")).toBeInTheDocument();
+
+      await user.click(
+        screen.getByRole("button", { name: "Exportar reporte de riesgo (CSV)" }),
+      );
+
+      await waitFor(() => expect(riskSpy).toHaveBeenCalledTimes(1));
+      expect(riskSpy).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({
+          risk: "alto",
+          dept: "Sales",
+          q: "202",
+          signal: expect.any(AbortSignal),
+        }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

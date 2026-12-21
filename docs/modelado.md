@@ -92,7 +92,19 @@ python -m retencion.models.explain --variant sin_sensibles
 - Por empleado se devuelven los 5 factores principales con nombre, valor real, impacto y dirección.
 - Salidas: `reports/shap_top5_<variante>.csv` y `reports/shap_global_<variante>.csv`.
 
-## 7. Limitaciones
+## 7. Nivel de confianza (HU14)
+
+Conforme al acuerdo documentado en `PROYECTO.md` (§11.6, HU14), el sistema expone un indicador simple y transparente de **confianza respecto al umbral de decisión**, basado en el margen `|probabilidad - umbral|`:
+
+| Nivel de confianza | Regla | Interpretación para RR. HH. |
+|---|---|---|
+| **Alta** | `|p - umbral| >= 0.20` | La estimación está claramente alejada del corte de decisión. |
+| **Media** | `0.08 <= |p - umbral| < 0.20` | Margen intermedio respecto al umbral. |
+| **Baja** | `|p - umbral| < 0.08` | Caso fronterizo muy cercano al umbral; conviene revisión detallada. |
+
+**Nota metodológica honesta:** las probabilidades de salida del MLP entrenado con SMOTENC **no** están calibradas mediante Platt scaling ni regresión isotónica. Este indicador mide la cercanía a la frontera de decisión para apoyar la priorización de RR. HH., no una probabilidad calibrada en sentido frecuentista.
+
+## 8. Limitaciones
 
 - Dataset sintético: las métricas no se extrapolan a un caso real.
 - Con ~1,470 filas, las métricas de prueba (294 filas, 47 renuncias) tienen mucha incertidumbre: un caso más o menos

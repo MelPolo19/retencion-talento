@@ -135,6 +135,7 @@ class EmployeeListItem(BaseModel):
     probability: Optional[float] = None
     at_risk: Optional[bool] = None
     risk_level: Optional[Literal["bajo", "medio", "alto"]] = None
+    confidence: Optional[Literal["alta", "media", "baja"]] = None
 
     model_config = {"from_attributes": True}
 
@@ -170,6 +171,7 @@ class EmployeeRiskDetailResponse(BaseModel):
     high_risk_threshold: float = 0.40
     at_risk: bool
     risk_level: Literal["bajo", "medio", "alto"] = "bajo"
+    confidence: Literal["alta", "media", "baja"] = "media"
     model_version: str
     factors: list[FactorItem]
 

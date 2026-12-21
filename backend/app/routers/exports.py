@@ -9,11 +9,12 @@ import codecs
 import csv
 import io
 import logging
+import unicodedata
 from datetime import timezone
-from typing import Any, Iterable, Iterator
+from typing import Any, Iterable, Iterator, Literal, Optional
 
 import pandas as pd
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -22,6 +23,7 @@ from backend.app.db import get_db
 from backend.app.deps import require_role
 from backend.app.models import Dataset, Employee, Prediction, Recommendation, User
 from backend.app.predictor_dep import get_predictor
+from backend.app.settings_store import classify_confidence
 from retencion.llm.schema import SENSITIVE_VARS
 from retencion.service.predictor import Predictor, SchemaError
 
@@ -39,6 +41,8 @@ RISK_CSV_HEADERS = [
     "puesto",
     "probabilidad_pct",
     "nivel",
+    "confianza",
+    "model_version",
     "top5_factores_shap",
 ]
 
@@ -46,9 +50,38 @@ PLANS_CSV_HEADERS = [
     "employee_id",
     "estado",
     "fecha",
+    "model_version",
+    "llm_model",
+    "prompt_version",
     "plan",
     "comentario",
 ]
+
+_CONFIDENCE_LABELS = {
+    "alta": "Alta",
+    "media": "Media",
+    "baja": "Baja",
+}
+
+
+def _normalize_search_text(value: str) -> str:
+    """Normaliza texto en minúsculas y sin tildes para filtros consistentes con el frontend."""
+    decomposed = unicodedata.normalize("NFD", value.strip().lower())
+    return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+
+
+def _matches_employee_query(emp: Employee, normalized_query: str) -> bool:
+    if not normalized_query:
+        return True
+    emp_id_str = str(emp.employee_id)
+    emp_code = f"emp-{emp_id_str}"
+    if normalized_query in emp_id_str or normalized_query in emp_code:
+        return True
+    if normalized_query in _normalize_search_text(emp.department or ""):
+        return True
+    if normalized_query in _normalize_search_text(emp.job_role or ""):
+        return True
+    return False
 
 
 def sanitize_csv_cell(value: Any) -> str:
@@ -160,15 +193,20 @@ def _format_utc_iso(dt) -> str:
 )
 def export_risk_csv(
     dataset_id: int,
+    risk: Optional[Literal["alto", "bajo"]] = Query(default=None),
+    dept: Optional[str] = Query(default=None, max_length=100),
+    q: Optional[str] = Query(default=None, max_length=100),
     current_user: User = _auth_dep,
     db: Session = Depends(get_db),
     predictor: Predictor = Depends(get_predictor),
 ) -> StreamingResponse:
     """
     Exporta el reporte de riesgo de un dataset en formato CSV (HU24).
+    - Respeta filtros opcionales del dashboard: risk=alto|bajo, dept, q.
+    - Incluye confianza (HU14) y model_version.
     - Ordenado por probabilidad descendente.
     - 404 si el dataset no existe.
-    - 409 si el dataset aún no tiene predicciones.
+    - 409 si el dataset aún no tiene predicciones (o ningún empleado coincide con los filtros).
     - Nunca incluye Age, Gender ni MaritalStatus.
     """
     dataset = db.get(Dataset, dataset_id)
@@ -178,22 +216,50 @@ def export_risk_csv(
             detail="Dataset no encontrado.",
         )
 
-    rows = (
+    query = (
         db.query(Employee, Prediction)
         .join(Prediction, Prediction.employee_pk == Employee.id)
         .filter(Employee.dataset_id == dataset_id)
-        .order_by(Prediction.probability.desc(), Employee.employee_id.asc())
-        .all()
     )
+    if risk == "alto":
+        query = query.filter(Prediction.at_risk.is_(True))
+    elif risk == "bajo":
+        query = query.filter(Prediction.at_risk.is_(False))
 
+    rows = query.order_by(
+        Prediction.probability.desc(), Employee.employee_id.asc()
+    ).all()
+
+    if dept is not None and dept.strip():
+        dept_norm = _normalize_search_text(dept)
+        rows = [
+            (emp, pred)
+            for emp, pred in rows
+            if _normalize_search_text(emp.department or "") == dept_norm
+        ]
+
+    if q is not None and q.strip():
+        q_norm = _normalize_search_text(q)
+        rows = [
+            (emp, pred)
+            for emp, pred in rows
+            if _matches_employee_query(emp, q_norm)
+        ]
+
+    has_active_filters = bool(risk or (dept and dept.strip()) or (q and q.strip()))
     if not rows:
+        detail = (
+            "No hay empleados evaluados que coincidan con los filtros seleccionados para exportar."
+            if has_active_filters
+            else "El dataset aún no tiene predicciones para exportar."
+        )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="El dataset aún no tiene predicciones para exportar.",
+            detail=detail,
         )
 
     # Preparar datos sin columnas sensibles antes de cerrar la transacción de lectura
-    employee_records: list[tuple[int, str, str, float, bool, dict[str, Any]]] = []
+    employee_records: list[tuple[int, str, str, float, float, bool, str, dict[str, Any]]] = []
     for emp, pred in rows:
         clean_data = {
             k: v for k, v in (emp.data or {}).items() if k not in SENSITIVE_VARS
@@ -206,7 +272,9 @@ def export_risk_csv(
                 emp.department,
                 emp.job_role,
                 float(pred.probability),
+                float(pred.threshold),
                 bool(pred.at_risk),
+                str(pred.model_version),
                 clean_data,
             )
         )
@@ -217,7 +285,7 @@ def export_risk_csv(
     # Cerrar transacción de lectura antes de calcular SHAP
     db.rollback()
 
-    df = pd.DataFrame([rec[5] for rec in employee_records])
+    df = pd.DataFrame([rec[7] for rec in employee_records])
     try:
         factors_list = predictor.explain(df, k=5)
     except SchemaError as exc:
@@ -239,16 +307,19 @@ def export_risk_csv(
         )
 
     csv_rows: list[list[Any]] = []
-    for (emp_id, dept, role, prob, at_risk, _), factors in zip(
+    for (emp_id, emp_dept, role, prob, thr, at_risk, model_ver, _), factors in zip(
         employee_records, factors_list
     ):
+        conf_key = classify_confidence(prob, thr)
         csv_rows.append(
             [
                 emp_id,
-                dept,
+                emp_dept,
                 role,
                 f"{prob * 100.0:.1f}",
                 "Riesgo elevado" if at_risk else "Riesgo bajo",
+                _CONFIDENCE_LABELS[conf_key],
+                model_ver,
                 _format_shap_factors(factors),
             ]
         )
@@ -302,8 +373,9 @@ def export_plans_csv(
         )
 
     rows = (
-        db.query(Recommendation, Employee.employee_id)
+        db.query(Recommendation, Employee.employee_id, Prediction.model_version)
         .join(Employee, Recommendation.employee_pk == Employee.id)
+        .outerjoin(Prediction, Prediction.employee_pk == Employee.id)
         .filter(Recommendation.dataset_id == dataset_id)
         .order_by(Recommendation.created_at.desc(), Recommendation.id.desc())
         .all()
@@ -320,10 +392,13 @@ def export_plans_csv(
             employee_id,
             rec.status,
             _format_utc_iso(rec.created_at),
+            str(model_version) if model_version is not None else "",
+            rec.llm_model or "",
+            rec.prompt_version or "",
             _format_plan_text(rec.plan),
             rec.comment or "",
         ]
-        for rec, employee_id in rows
+        for rec, employee_id, model_version in rows
     ]
 
     user_id = current_user.id

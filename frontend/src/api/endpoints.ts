@@ -222,9 +222,19 @@ export const api = {
   // Exportaciones CSV (HU24–HU25)
   exportRiskCsv(
     datasetId: number,
-    options?: { signal?: AbortSignal },
+    options?: {
+      signal?: AbortSignal;
+      risk?: EmployeeRiskFilter;
+      dept?: string;
+      q?: string;
+    },
   ): Promise<BlobDownloadResult> {
     return apiDownloadBlob(`/datasets/${datasetId}/export/risk.csv`, {
+      query: {
+        risk: options?.risk,
+        dept: options?.dept,
+        q: options?.q,
+      },
       signal: options?.signal,
     });
   },
