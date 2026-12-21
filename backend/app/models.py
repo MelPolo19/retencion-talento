@@ -179,3 +179,25 @@ class AuditLog(Base):
     )
 
     user: Mapped[User | None] = relationship("User", lazy="joined")
+
+
+class SystemSetting(Base):
+    """
+    Parámetros generales configurables por el administrador (HU26).
+    Solo almacena valores sobreescritos respecto a los valores por defecto.
+    """
+
+    __tablename__ = "system_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(String(200), nullable=False)
+    updated_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id"), nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    updater: Mapped[User | None] = relationship("User", lazy="joined")

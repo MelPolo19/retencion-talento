@@ -206,11 +206,19 @@ Respuesta `200`:
 }
 ```
 
-## 8. Utilidades
+## 8. Parámetros generales (HU26)
+
+| Método y ruta | Rol | Descripción |
+|---|---|---|
+| `GET /settings` | rrhh, admin | Devuelve los parámetros vigentes y sus valores por defecto (`risk_threshold`, `high_risk_threshold`, `max_csv_rows`, `updated_at`, `updated_by_name`). |
+| `PATCH /settings` | admin | Actualiza uno o más parámetros con validación de rango (`risk_threshold` en `0.05–0.95`, `high_risk_threshold` en `0.10–0.98` y siempre `> risk_threshold`, `max_csv_rows` en `100–5000`; `null` restaura el valor por defecto del campo). Registra el cambio en `audit_logs` (`settings.updated`). |
+| `POST /settings/reset` | admin | Restablece todos los parámetros a sus valores por defecto y registra el evento en auditoría. |
+
+## 9. Utilidades
 
 `GET /health` → `{"status": "ok"}` (sin auth; expuesto en la raíz `/health`, sin prefijo `/api/v1`). `GET /model/info` (rrhh) → `{version, threshold, variant, trained_at}`.
 
-## 9. Variables de entorno
+## 10. Variables de entorno
 
 `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRE_MINUTES`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `FRONTEND_ORIGIN`,
 `MODEL_BUNDLE_PATH`. Todas en `.env`; `.env.example` con valores falsos.

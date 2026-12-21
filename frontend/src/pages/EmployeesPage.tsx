@@ -906,7 +906,15 @@ export function EmployeesPage() {
                           {employee.at_risk === null ? (
                             <Badge variant="neutro">Sin calcular</Badge>
                           ) : isHighRisk ? (
-                            <Badge variant="alto">Riesgo elevado</Badge>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge variant="alto">Riesgo elevado</Badge>
+                              {employee.risk_level === "alto" && (
+                                <Badge variant="alto">Prioridad alta</Badge>
+                              )}
+                              {employee.risk_level === "medio" && (
+                                <Badge variant="medio">Prioridad media</Badge>
+                              )}
+                            </div>
                           ) : (
                             <Badge variant="bajo">Riesgo bajo</Badge>
                           )}

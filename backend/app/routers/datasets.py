@@ -29,6 +29,11 @@ from backend.app.csv_schema import validate_csv_content
 from backend.app.db import get_db
 from backend.app.deps import require_role
 from backend.app.models import Dataset, Employee, Prediction, Recommendation, User
+from backend.app.settings_store import (
+    classify_risk_level,
+    get_effective_high_risk_threshold,
+    get_effective_max_csv_rows,
+)
 from backend.app.schemas import (
     DatasetListItem,
     DatasetSyncResponse,
@@ -143,10 +148,11 @@ async def upload_dataset(
             detail="El archivo CSV está vacío o no contiene filas de datos.",
         )
 
-    if len(valid_employees) > MAX_ROWS:
+    max_rows = get_effective_max_csv_rows(db)
+    if len(valid_employees) > max_rows:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"El archivo excede el límite máximo de {MAX_ROWS} filas.",
+            detail=f"El archivo excede el límite máximo de {max_rows} filas.",
         )
 
     # 6. Guardar Dataset y Employees en una única transacción atómica
@@ -260,11 +266,12 @@ async def sync_dataset_employees(
         for emp in valid_employees
         if emp["employee_id"] not in existing_by_emp_id
     ]
+    max_rows = get_effective_max_csv_rows(db)
     resulting_total = len(existing_by_emp_id) + len(new_emp_ids)
-    if resulting_total > MAX_ROWS:
+    if resulting_total > max_rows:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"La sincronización superaría el límite máximo de {MAX_ROWS} empleados por carga.",
+            detail=f"La sincronización superaría el límite máximo de {max_rows} empleados por carga.",
         )
 
     updated_count = 0
@@ -454,6 +461,7 @@ def list_dataset_employees(
         query = query.order_by(Employee.employee_id.asc())
 
     rows = query.all()
+    high_threshold = get_effective_high_risk_threshold(db)
 
     return [
         EmployeeListItem(
@@ -462,6 +470,15 @@ def list_dataset_employees(
             department=emp.department,
             probability=pred.probability if pred is not None else None,
             at_risk=pred.at_risk if pred is not None else None,
+            risk_level=(
+                classify_risk_level(
+                    float(pred.probability),
+                    float(pred.threshold),
+                    high_threshold,
+                )
+                if pred is not None
+                else None
+            ),
         )
         for emp, pred in rows
     ]

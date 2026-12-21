@@ -11,6 +11,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ShieldCheck,
+  SlidersHorizontal,
   Sun,
   UserCog,
   Users,
@@ -59,6 +60,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/datasets", label: "Cargas CSV", icon: FileSpreadsheet },
   { to: "/historial", label: "Historial", icon: History },
   { to: "/usuarios", label: "Usuarios", icon: Users, adminOnly: true },
+  { to: "/parametros", label: "Parámetros", icon: SlidersHorizontal, adminOnly: true },
   { to: "/auditoria", label: "Auditoría", icon: ShieldCheck, adminOnly: true },
   { to: "/cuenta", label: "Mi cuenta", icon: UserCog },
 ];
@@ -127,6 +129,13 @@ function resolveRouteMeta(pathname: string, state: unknown): RouteMeta {
     return {
       title: `Auditoría · ${APP_TITLE_SUFFIX}`,
       breadcrumbs: [{ label: "Auditoría" }],
+    };
+  }
+
+  if (pathname === "/parametros" || pathname === "/parametros/") {
+    return {
+      title: `Parámetros · ${APP_TITLE_SUFFIX}`,
+      breadcrumbs: [{ label: "Parámetros" }],
     };
   }
 

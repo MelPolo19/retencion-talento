@@ -95,6 +95,7 @@ export interface PredictionResponse {
 
 export type EmployeeRiskFilter = "alto" | "bajo";
 export type EmployeeSortOption = "probability" | "-probability";
+export type RiskTier = "bajo" | "medio" | "alto";
 
 export interface EmployeeListItem {
   employee_id: number;
@@ -102,6 +103,7 @@ export interface EmployeeListItem {
   department: string;
   probability: number | null;
   at_risk: boolean | null;
+  risk_level?: RiskTier | null;
 }
 
 export interface RiskFactor {
@@ -120,7 +122,9 @@ export interface EmployeeRiskDetailResponse {
   job_role?: string | null;
   probability: number;
   threshold: number;
+  high_risk_threshold?: number;
   at_risk: boolean;
+  risk_level?: RiskTier;
   model_version: string;
   factors: RiskFactor[];
 }
@@ -161,6 +165,7 @@ export interface RecommendationUpdateRequest {
 export interface ModelInfoResponse {
   version: string;
   threshold: number;
+  high_risk_threshold?: number;
   variant: string | null;
   trained_at: string | null;
 }
@@ -234,4 +239,24 @@ export interface EmployeeHistoryResponse {
 export interface EmployeeHistoryQueryParams {
   date_from?: string;
   date_to?: string;
+}
+
+export interface SystemSettingsResponse {
+  risk_threshold: number;
+  risk_threshold_default: number;
+  risk_threshold_is_custom: boolean;
+  high_risk_threshold: number;
+  high_risk_threshold_default: number;
+  high_risk_threshold_is_custom: boolean;
+  max_csv_rows: number;
+  max_csv_rows_default: number;
+  max_csv_rows_is_custom: boolean;
+  updated_at: string | null;
+  updated_by_name: string | null;
+}
+
+export interface SystemSettingsUpdateRequest {
+  risk_threshold?: number | null;
+  high_risk_threshold?: number | null;
+  max_csv_rows?: number | null;
 }

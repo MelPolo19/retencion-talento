@@ -47,15 +47,20 @@ def load_prompt(version: str = DEFAULT_PROMPT) -> str:
     return (prompts_dir() / f"{version}.txt").read_text(encoding="utf-8")
 
 
-def nivel_riesgo(probability: float) -> str:
-    return "alto" if probability >= NIVEL_ALTO else "medio"
+def nivel_riesgo(probability: float, high_threshold: float = NIVEL_ALTO) -> str:
+    return "alto" if probability >= high_threshold else "medio"
 
 
 def _plain(v):
     return v.item() if hasattr(v, "item") else v
 
 
-def build_entrada(probability: float, threshold: float, factors: list[dict]) -> dict:
+def build_entrada(
+    probability: float,
+    threshold: float,
+    factors: list[dict],
+    high_threshold: float = NIVEL_ALTO,
+) -> dict:
     """Entrada del prompt. Descarta atributos sensibles y calcula 'accionable' desde el código."""
     items = []
     for f in factors:
@@ -73,7 +78,7 @@ def build_entrada(probability: float, threshold: float, factors: list[dict]) -> 
     return {
         "probabilidad_renuncia_pct": round(probability * 100),
         "umbral_pct": round(threshold * 100),
-        "nivel_riesgo": nivel_riesgo(probability),
+        "nivel_riesgo": nivel_riesgo(probability, high_threshold),
         "factores": items,
     }
 
@@ -87,11 +92,18 @@ def render_prompt(template: str, entrada: dict, errores: list[str] | None = None
                     .replace("{{CORRECCIONES}}", corr))
 
 
-def generate_plan(client: LLMClient, probability: float, threshold: float, factors: list[dict],
-                  prompt_version: str = DEFAULT_PROMPT, max_attempts: int = 2) -> PlanResult:
+def generate_plan(
+    client: LLMClient,
+    probability: float,
+    threshold: float,
+    factors: list[dict],
+    prompt_version: str = DEFAULT_PROMPT,
+    max_attempts: int = 2,
+    high_threshold: float = NIVEL_ALTO,
+) -> PlanResult:
     if probability < threshold:
         raise NoEnRiesgo(f"probabilidad {probability:.2f} < umbral {threshold:.2f}")
-    entrada = build_entrada(probability, threshold, factors)
+    entrada = build_entrada(probability, threshold, factors, high_threshold=high_threshold)
     if not any(f["accionable"] for f in entrada["factores"]):
         raise SinFactoresAccionables("ningún factor principal es accionable")
 

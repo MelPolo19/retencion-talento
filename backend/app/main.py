@@ -22,7 +22,7 @@ from starlette.types import Scope
 from backend.app.core.config import settings
 from backend.app.create_admin import bootstrap_initial_admin
 from backend.app.db import Base, SessionLocal, engine
-from backend.app.routers import audit, auth, datasets, exports, history, predictions, recommendations, users
+from backend.app.routers import audit, auth, datasets, exports, history, predictions, recommendations, system_settings, users
 
 logger = logging.getLogger("backend.main")
 
@@ -190,6 +190,7 @@ def create_app(frontend_dist_path: str | Path | None = None) -> FastAPI:
     application.include_router(recommendations.router, prefix="/api/v1")
     application.include_router(history.router, prefix="/api/v1")
     application.include_router(audit.router, prefix="/api/v1")
+    application.include_router(system_settings.router, prefix="/api/v1")
 
     @application.get("/health", tags=["utilidades"])
     def health() -> dict:

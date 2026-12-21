@@ -934,9 +934,12 @@ export function EmployeeDetailPage() {
               <p className="mt-3 font-sans text-3xl font-semibold tracking-tight tabular-nums text-ink">
                 {formatPercent1(riskDetail.threshold)}
               </p>
-              <p className="mt-2 text-xs tabular-nums text-muted">
-                Valor de corte: {riskDetail.threshold.toFixed(2)}
-              </p>
+              <div className="mt-2 space-y-0.5 text-xs tabular-nums text-muted">
+                <p>Valor de corte: {riskDetail.threshold.toFixed(2)}</p>
+                {typeof riskDetail.high_risk_threshold === "number" && (
+                  <p>Prioridad alta: ≥ {riskDetail.high_risk_threshold.toFixed(2)}</p>
+                )}
+              </div>
             </Card>
 
             <Card
@@ -962,10 +965,16 @@ export function EmployeeDetailPage() {
                   )}
                 </span>
               </div>
-              <div className="mt-3 flex items-center">
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
                 <Badge variant={riskDetail.at_risk ? "alto" : "bajo"}>
                   {riskDetail.at_risk ? "Riesgo elevado" : "Riesgo bajo"}
                 </Badge>
+                {riskDetail.at_risk && riskDetail.risk_level === "alto" && (
+                  <Badge variant="alto">Prioridad alta</Badge>
+                )}
+                {riskDetail.at_risk && riskDetail.risk_level === "medio" && (
+                  <Badge variant="medio">Prioridad media</Badge>
+                )}
               </div>
               <p className="mt-2 text-xs text-muted">
                 {riskDetail.at_risk

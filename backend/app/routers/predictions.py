@@ -17,6 +17,11 @@ from backend.app.db import get_db
 from backend.app.deps import require_role
 from backend.app.models import Dataset, Employee, Prediction, User
 from backend.app.predictor_dep import get_predictor
+from backend.app.settings_store import (
+    classify_risk_level,
+    get_effective_high_risk_threshold,
+    get_effective_risk_threshold,
+)
 from backend.app.schemas import (
     EmployeeRiskDetailResponse,
     FactorItem,
@@ -65,13 +70,17 @@ def predict_dataset(
         .all()
     )
 
+    effective_threshold = get_effective_risk_threshold(
+        db, model_default=float(predictor.threshold)
+    )
+
     if not employees:
         return PredictionResponse(
             dataset_id=dataset_id,
             employees=0,
             at_risk=0,
             model_version=predictor.version,
-            threshold=predictor.threshold,
+            threshold=effective_threshold,
         )
 
     # Construir DataFrame a partir de Employee.data
@@ -158,7 +167,7 @@ def predict_dataset(
             )
 
         prob = float(pred_info["probability"])
-        risk = bool(pred_info["at_risk"])
+        risk = prob >= effective_threshold
         if risk:
             at_risk_count += 1
 
@@ -168,7 +177,7 @@ def predict_dataset(
                 dataset_id=dataset_id,
                 probability=prob,
                 at_risk=risk,
-                threshold=predictor.threshold,
+                threshold=effective_threshold,
                 model_version=predictor.version,
             )
         )
@@ -212,7 +221,7 @@ def predict_dataset(
         employees=len(employees),
         at_risk=at_risk_count,
         model_version=predictor.version,
-        threshold=predictor.threshold,
+        threshold=effective_threshold,
     )
 
 
@@ -281,14 +290,22 @@ def get_employee_risk(
         current_user.id,
     )
 
+    prob = float(detail["probability"])
+    effective_threshold = get_effective_risk_threshold(
+        db, model_default=float(detail["threshold"])
+    )
+    high_threshold = get_effective_high_risk_threshold(db)
+
     return EmployeeRiskDetailResponse(
         employee_id=detail["employee_id"],
         dataset_id=detail["dataset_id"],
         department=emp.department,
         job_role=emp.job_role,
-        probability=float(detail["probability"]),
-        threshold=float(detail["threshold"]),
-        at_risk=bool(detail["at_risk"]),
+        probability=prob,
+        threshold=effective_threshold,
+        high_risk_threshold=high_threshold,
+        at_risk=prob >= effective_threshold,
+        risk_level=classify_risk_level(prob, effective_threshold, high_threshold),
         model_version=str(detail["model_version"]),
         factors=clean_factors,
     )
@@ -300,21 +317,26 @@ def get_employee_risk(
     dependencies=[_auth_dep],
 )
 def get_model_info(
+    db: Session = Depends(get_db),
     predictor: Predictor = Depends(get_predictor),
 ) -> ModelInfoResponse:
     """
     Información y metadatos del modelo cargado a partir de su manifest.
-    Si el manifest no trae variant o trained_at, devuelve null.
+    Si el administrador configuró umbrales en parámetros generales (HU26),
+    devuelve los umbrales vigentes.
     """
     manifest = getattr(predictor, "manifest", {}) or {}
     version = str(manifest.get("version", predictor.version))
-    threshold = float(manifest.get("umbral", predictor.threshold))
+    base_threshold = float(manifest.get("umbral", predictor.threshold))
+    threshold = get_effective_risk_threshold(db, model_default=base_threshold)
+    high_threshold = get_effective_high_risk_threshold(db)
     variant = manifest.get("variant") or manifest.get("variante")
     trained_at = manifest.get("trained_at") or manifest.get("creado_utc")
 
     return ModelInfoResponse(
         version=version,
         threshold=threshold,
+        high_risk_threshold=high_threshold,
         variant=variant if variant is not None else None,
         trained_at=trained_at if trained_at is not None else None,
     )

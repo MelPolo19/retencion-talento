@@ -134,6 +134,7 @@ class EmployeeListItem(BaseModel):
     department: str
     probability: Optional[float] = None
     at_risk: Optional[bool] = None
+    risk_level: Optional[Literal["bajo", "medio", "alto"]] = None
 
     model_config = {"from_attributes": True}
 
@@ -166,7 +167,9 @@ class EmployeeRiskDetailResponse(BaseModel):
     job_role: Optional[str] = None
     probability: float
     threshold: float
+    high_risk_threshold: float = 0.40
     at_risk: bool
+    risk_level: Literal["bajo", "medio", "alto"] = "bajo"
     model_version: str
     factors: list[FactorItem]
 
@@ -174,6 +177,7 @@ class EmployeeRiskDetailResponse(BaseModel):
 class ModelInfoResponse(BaseModel):
     version: str
     threshold: float
+    high_risk_threshold: float = 0.40
     variant: Optional[str] = None
     trained_at: Optional[str] = None
 
@@ -238,3 +242,27 @@ class EmployeeHistoryResponse(BaseModel):
     latest_job_role: Optional[str] = None
     evaluations: list[EmployeeEvaluationHistoryItem]
     plans: list[EmployeePlanHistoryItem]
+
+
+# ---------------------------------------------------------------------------
+# Parámetros generales del sistema (HU26)
+# ---------------------------------------------------------------------------
+
+class SystemSettingsResponse(BaseModel):
+    risk_threshold: float
+    risk_threshold_default: float
+    risk_threshold_is_custom: bool
+    high_risk_threshold: float
+    high_risk_threshold_default: float
+    high_risk_threshold_is_custom: bool
+    max_csv_rows: int
+    max_csv_rows_default: int
+    max_csv_rows_is_custom: bool
+    updated_at: Optional[datetime] = None
+    updated_by_name: Optional[str] = None
+
+
+class SystemSettingsUpdate(BaseModel):
+    risk_threshold: Optional[float] = Field(default=None, ge=0.05, le=0.95)
+    high_risk_threshold: Optional[float] = Field(default=None, ge=0.10, le=0.98)
+    max_csv_rows: Optional[int] = Field(default=None, ge=100, le=5000)
