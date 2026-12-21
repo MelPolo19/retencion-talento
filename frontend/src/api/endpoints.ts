@@ -4,6 +4,7 @@ import type {
   AuditLogQueryParams,
   ChangePasswordRequest,
   DatasetListItem,
+  DatasetSyncResponse,
   DatasetUploadResponse,
   EmployeeHistoryQueryParams,
   EmployeeHistoryResponse,
@@ -83,6 +84,15 @@ export const api = {
     const formData = new FormData();
     formData.append("file", file);
     return apiRequest<DatasetUploadResponse>("/datasets", {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  syncDataset(datasetId: number, file: File): Promise<DatasetSyncResponse> {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiRequest<DatasetSyncResponse>(`/datasets/${datasetId}/sync`, {
       method: "POST",
       body: formData,
     });

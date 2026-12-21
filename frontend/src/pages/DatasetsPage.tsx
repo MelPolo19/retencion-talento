@@ -9,12 +9,13 @@ import {
   type FormEvent,
 } from "react";
 import { Link } from "react-router-dom";
-import { Download, FileSpreadsheet, RefreshCw, Trash2, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, FileUp, RefreshCw, Trash2, Upload } from "lucide-react";
 import {
   api,
   isApiError,
   type CsvValidationError,
   type DatasetListItem,
+  type DatasetSyncResponse,
   type DatasetUploadResponse,
   type PredictionResponse,
 } from "../api";
@@ -38,14 +39,17 @@ const MAX_DISPLAYED_ERRORS = 20;
 
 export function DatasetsPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadSectionRef = useRef<HTMLElement | null>(null);
   const { showToast } = useToast();
 
-  // Estado de subida de CSV
+  // Estado de subida / sincronización de CSV
+  const [syncTarget, setSyncTarget] = useState<DatasetListItem | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState<DatasetUploadResponse | null>(null);
+  const [syncSuccess, setSyncSuccess] = useState<DatasetSyncResponse | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [csvErrors, setCsvErrors] = useState<CsvValidationError[]>([]);
   const dragDepthRef = useRef(0);
@@ -88,6 +92,7 @@ export function DatasetsPage() {
 
   function applySelectedFile(file: File | null) {
     setUploadSuccess(null);
+    setSyncSuccess(null);
     setUploadError(null);
     setCsvErrors([]);
 
@@ -158,6 +163,7 @@ export function DatasetsPage() {
   async function handleUploadSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setUploadSuccess(null);
+    setSyncSuccess(null);
     setUploadError(null);
     setCsvErrors([]);
 
@@ -169,9 +175,18 @@ export function DatasetsPage() {
 
     setUploading(true);
     try {
-      const result = await api.uploadDataset(selectedFile);
-      setUploadSuccess(result);
-      showToast(`Archivo "${result.filename}" cargado (${result.rows} filas).`, "success");
+      if (syncTarget !== null) {
+        const result = await api.syncDataset(syncTarget.id, selectedFile);
+        setSyncSuccess(result);
+        showToast(
+          `Sincronización completada: ${result.updated} actualizado(s), ${result.created} agregado(s).`,
+          "success",
+        );
+      } else {
+        const result = await api.uploadDataset(selectedFile);
+        setUploadSuccess(result);
+        showToast(`Archivo "${result.filename}" cargado (${result.rows} filas).`, "success");
+      }
       setSelectedFile(null);
       setFileError(null);
       if (fileInputRef.current) {
@@ -185,11 +200,32 @@ export function DatasetsPage() {
           setCsvErrors(error.errors.slice(0, MAX_DISPLAYED_ERRORS));
         }
       } else {
-        setUploadError("Ocurrió un error al subir el archivo. Inténtalo nuevamente.");
+        setUploadError(
+          syncTarget !== null
+            ? "Ocurrió un error al sincronizar el archivo. Inténtalo nuevamente."
+            : "Ocurrió un error al subir el archivo. Inténtalo nuevamente.",
+        );
       }
     } finally {
       setUploading(false);
     }
+  }
+
+  function handleStartSync(dataset: DatasetListItem) {
+    setSyncTarget(dataset);
+    setUploadSuccess(null);
+    setSyncSuccess(null);
+    setUploadError(null);
+    setCsvErrors([]);
+    setConfirmingDeleteId(null);
+    uploadSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }
+
+  function handleCancelSyncMode() {
+    setSyncTarget(null);
+    setSyncSuccess(null);
+    setUploadError(null);
+    setCsvErrors([]);
   }
 
   async function handleDeleteDataset(dataset: DatasetListItem) {
@@ -205,6 +241,8 @@ export function DatasetsPage() {
       setDatasets((prev) => prev.filter((item) => item.id !== dataset.id));
       setConfirmingDeleteId((prev) => (prev === dataset.id ? null : prev));
       setUploadSuccess((prev) => (prev?.id === dataset.id ? null : prev));
+      setSyncTarget((prev) => (prev?.id === dataset.id ? null : prev));
+      setSyncSuccess((prev) => (prev?.dataset_id === dataset.id ? null : prev));
       setPredictions((prev) => {
         const next = { ...prev };
         delete next[dataset.id];
@@ -285,9 +323,36 @@ export function DatasetsPage() {
           aria-labelledby="upload-section-heading"
           className="lg:col-span-2"
         >
-          <h3 id="upload-section-heading" className="text-section-title text-ink">
-            Subir nuevo archivo
-          </h3>
+          <div
+            ref={(el) => {
+              uploadSectionRef.current = el;
+            }}
+            className="flex flex-wrap items-center justify-between gap-2"
+          >
+            <h3 id="upload-section-heading" className="text-section-title text-ink">
+              {syncTarget
+                ? `Sincronizar carga #${syncTarget.id} (${syncTarget.filename})`
+                : "Subir nuevo archivo"}
+            </h3>
+            {syncTarget && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handleCancelSyncMode}
+              >
+                Volver a nueva carga
+              </Button>
+            )}
+          </div>
+
+          {syncTarget && (
+            <Alert variant="info" className="mt-3">
+              Los empleados existentes se actualizarán por{" "}
+              <code className="font-mono text-xs">EmployeeNumber</code>, los nuevos se
+              agregarán y el historial previo de evaluaciones y planes quedará intacto.
+            </Alert>
+          )}
 
           <form onSubmit={handleUploadSubmit} noValidate className="mt-4 space-y-4">
             <div
@@ -360,10 +425,84 @@ export function DatasetsPage() {
                 loading={uploading}
                 disabled={uploading || !selectedFile || Boolean(fileError)}
               >
-                {uploading ? "Subiendo y validando…" : "Subir archivo CSV"}
+                {uploading
+                  ? syncTarget
+                    ? "Sincronizando y validando…"
+                    : "Subiendo y validando…"
+                  : syncTarget
+                    ? "Sincronizar empleados"
+                    : "Subir archivo CSV"}
               </Button>
             </div>
           </form>
+
+          {/* Resultado exitoso de la sincronización (HU08) */}
+          {syncSuccess && (
+            <Alert
+              variant="success"
+              title={`Sincronización completada sobre ${syncSuccess.filename}`}
+              className="mt-5"
+            >
+              <p className="text-sm text-ink">
+                Actualizados:{" "}
+                <strong className="font-semibold tabular-nums">
+                  {syncSuccess.updated}
+                </strong>{" "}
+                · Agregados:{" "}
+                <strong className="font-semibold tabular-nums">
+                  {syncSuccess.created}
+                </strong>{" "}
+                · Sin cambios:{" "}
+                <strong className="font-semibold tabular-nums">
+                  {syncSuccess.unchanged_existing}
+                </strong>{" "}
+                · Total en la carga:{" "}
+                <strong className="font-semibold tabular-nums">
+                  {syncSuccess.total_rows}
+                </strong>
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                El historial previo de evaluaciones y planes quedó intacto. Ejecuta
+                &laquo;Recalcular riesgo&raquo; para actualizar las probabilidades con los
+                nuevos datos.
+              </p>
+
+              {syncSuccess.warnings.length > 0 && (
+                <div className="mt-3 rounded-control border border-risk-mid/25 bg-risk-mid-soft px-3.5 py-2.5">
+                  <p className="text-xs font-semibold text-risk-mid">Advertencias</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-ink">
+                    {syncSuccess.warnings.map((warning, index) => (
+                      <li key={`${index}-${warning}`}>{warning}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={Boolean(predictingIds[syncSuccess.dataset_id])}
+                  onClick={() => void handlePredict(syncSuccess.dataset_id)}
+                >
+                  {predictingIds[syncSuccess.dataset_id]
+                    ? "Calculando…"
+                    : "Recalcular riesgo ahora"}
+                </Button>
+                <Link
+                  to={`/datasets/${syncSuccess.dataset_id}/employees`}
+                  state={{
+                    datasetFilename: syncSuccess.filename,
+                    threshold: predictions[syncSuccess.dataset_id]?.threshold ?? null,
+                  }}
+                  className={buttonClasses({ variant: "secondary", size: "sm" })}
+                >
+                  Ver lista de empleados
+                  <span aria-hidden="true">→</span>
+                </Link>
+              </div>
+            </Alert>
+          )}
 
           {/* Resultado exitoso de la carga */}
           {uploadSuccess && (
@@ -672,6 +811,21 @@ export function DatasetsPage() {
                                 onClick={() => void handlePredict(dataset.id)}
                               >
                                 {isPredicting ? "Calculando…" : "Calcular riesgo"}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={isPredicting || isDeleting}
+                                aria-label={`Sincronizar carga ${dataset.filename}`}
+                                title="Actualizar empleados existentes por ID y agregar nuevos conservando historial"
+                                onClick={() => handleStartSync(dataset)}
+                              >
+                                <FileUp
+                                  aria-hidden="true"
+                                  strokeWidth={1.75}
+                                  className="h-3.5 w-3.5 text-muted"
+                                />
+                                Sincronizar
                               </Button>
                               <Button
                                 variant="ghost"

@@ -107,6 +107,16 @@ class DatasetUploadResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class DatasetSyncResponse(BaseModel):
+    dataset_id: int
+    filename: str
+    total_rows: int
+    created: int
+    updated: int
+    unchanged_existing: int
+    warnings: list[str]
+
+
 class DatasetListItem(BaseModel):
     id: int
     filename: str

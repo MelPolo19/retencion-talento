@@ -66,6 +66,16 @@ export interface DatasetUploadResponse {
   warnings: string[];
 }
 
+export interface DatasetSyncResponse {
+  dataset_id: number;
+  filename: string;
+  total_rows: number;
+  created: number;
+  updated: number;
+  unchanged_existing: number;
+  warnings: string[];
+}
+
 export interface DatasetListItem {
   id: number;
   filename: string;
