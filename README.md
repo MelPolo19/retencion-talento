@@ -176,6 +176,20 @@ python scripts/simular_reentrenamiento.py --filas 300 --semilla 42 --deriva leve
 python scripts/simular_reentrenamiento.py --filas 300 --semilla 42 --deriva moderada --promover
 ```
 
+## Respaldos y restauración (HU28)
+
+Los respaldos de base de datos se almacenan **fuera del repositorio** (por defecto en `~/retencion-talento-backups`)
+y generan checksum SHA-256 para verificar integridad antes de restaurar:
+
+```bash
+python scripts/backup_db.py backup
+python scripts/backup_db.py list
+python scripts/backup_db.py verify "<ruta_al_respaldo>"
+python scripts/backup_db.py restore "<ruta_al_respaldo>" --force
+```
+
+El procedimiento completo para SQLite (local) y PostgreSQL/Neon está en `docs/respaldos.md`.
+
 ## Reglas del equipo (de PROYECTO.md)
 
 - Claves de API y secretos en variables de entorno (`.env`), nunca en el repositorio.
