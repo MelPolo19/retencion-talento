@@ -8,6 +8,7 @@ Reutiliza validaciones de schemas: EmailStr, PASSWORD_MIN_LENGTH, PASSWORD_MAX_L
 from __future__ import annotations
 
 import getpass
+import logging
 import sys
 
 from pydantic import EmailStr, TypeAdapter, ValidationError
@@ -19,6 +20,7 @@ from backend.app.models import User
 from backend.app.schemas import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
 
 _email_adapter = TypeAdapter(EmailStr)
+logger = logging.getLogger("backend.bootstrap_admin")
 
 
 def validate_email_format(email: str) -> str:
@@ -37,6 +39,48 @@ def validate_password_length(password: str) -> None:
         raise ValueError(
             f"La contraseña no puede superar los {PASSWORD_MAX_LENGTH} caracteres."
         )
+
+
+def bootstrap_initial_admin(
+    db: Session,
+    email: str,
+    name: str,
+    password: str,
+) -> bool:
+    """
+    Crea un administrador inicial de forma idempotente (pensado para entornos sin
+    terminal interactiva como Hugging Face Spaces).
+    - No hace nada si ya existe un administrador activo o el correo ya está registrado.
+    - Nunca registra correo ni contraseña en logs.
+    """
+    normalized_email = validate_email_format(email)
+    clean_name = name.strip() or "Administrador"
+    validate_password_length(password)
+
+    existing_admin = (
+        db.query(User)
+        .filter(User.role == "admin", User.active.is_(True))
+        .first()
+    )
+    if existing_admin is not None:
+        return False
+
+    existing_email = db.query(User).filter(User.email == normalized_email).first()
+    if existing_email is not None:
+        return False
+
+    admin = User(
+        email=normalized_email,
+        name=clean_name[:200],
+        hashed_password=hash_password(password),
+        role="admin",
+        active=True,
+    )
+    db.add(admin)
+    db.commit()
+    db.refresh(admin)
+    logger.info("Administrador inicial creado desde entorno: user_id=%d", admin.id)
+    return True
 
 
 def main() -> None:
