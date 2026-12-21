@@ -21,6 +21,11 @@ from backend.app.deps import require_role
 from backend.app.llm_dep import get_llm_client
 from backend.app.models import Dataset, Employee, Recommendation, User
 from backend.app.predictor_dep import get_predictor
+from backend.app.settings_store import (
+    KEY_RISK_THRESHOLD,
+    get_effective_high_risk_threshold,
+    get_effective_risk_threshold,
+)
 from retencion.llm import NoEnRiesgo, PlanGenerationError, SinFactoresAccionables, generate_plan
 from retencion.llm.client import LLMClient
 from retencion.llm.generate import build_entrada
@@ -125,6 +130,14 @@ def create_recommendation(
 ) -> RecommendationResponse:
     employee = _find_employee(db, employee_id, dataset_id)
     user_id, user_role, employee_pk = user.id, user.role, employee.id
+    # Leer posible umbral personalizado (HU26) antes de cerrar la transacción de lectura.
+    from backend.app.models import SystemSetting
+
+    has_custom_threshold = db.get(SystemSetting, KEY_RISK_THRESHOLD) is not None
+    custom_threshold = (
+        get_effective_risk_threshold(db) if has_custom_threshold else None
+    )
+    high_threshold = get_effective_high_risk_threshold(db)
     row = {key: value for key, value in employee.data.items() if key not in SENSITIVE_VARS}
     row["EmployeeNumber"] = employee_id
     # Cierra la transacción de lectura antes de calcular el riesgo y llamar al LLM.
@@ -137,11 +150,16 @@ def create_recommendation(
             status_code=422, detail="Error de esquema en los datos del empleado."
         ) from None
 
-    probability, threshold = float(risk["probability"]), float(risk["threshold"])
+    probability = float(risk["probability"])
+    threshold = custom_threshold if custom_threshold is not None else float(risk["threshold"])
     factors = risk["factors"]
     try:
-        result = generate_plan(llm, probability, threshold, factors)
-        snapshot = build_entrada(probability, threshold, factors)
+        result = generate_plan(
+            llm, probability, threshold, factors, high_threshold=high_threshold
+        )
+        snapshot = build_entrada(
+            probability, threshold, factors, high_threshold=high_threshold
+        )
         # El validador del módulo cubre términos en español. La API también
         # rechaza nombres de columnas sensibles en el texto generado.
         if _sensitive_names.search(json.dumps(result.plan, ensure_ascii=False)):

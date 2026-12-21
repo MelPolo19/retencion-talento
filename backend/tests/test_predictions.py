@@ -393,9 +393,9 @@ class TestDatasetEmployeesExtended:
             r = client.get(f"/api/v1/datasets/{ds_50_id}/employees", headers=auth_headers)
             assert r.status_code == 200
             assert len(r.json()) == 50
-            # Debe haber a lo sumo 3 consultas (auth user, dataset check, outerjoin employees+predictions)
-            # y ciertamente NUNCA 50+ consultas (no hay N+1)
-            assert len(queries) <= 3
+            # Debe haber a lo sumo 4 consultas constantes (auth user, dataset check,
+            # outerjoin employees+predictions y lectura de system_settings) — nunca N+1
+            assert len(queries) <= 4
         finally:
             event.remove(db_engine, "before_cursor_execute", query_listener)
 

@@ -19,6 +19,8 @@ import type {
   PredictionResponse,
   RecommendationResponse,
   RecommendationUpdateRequest,
+  SystemSettingsResponse,
+  SystemSettingsUpdateRequest,
   UserCreateRequest,
   UserPatchRequest,
   UserResponse,
@@ -251,6 +253,31 @@ export const api = {
         limit: params?.limit,
         offset: params?.offset,
       },
+      signal: options?.signal,
+    });
+  },
+
+  // Parámetros generales (HU26)
+  getSettings(options?: { signal?: AbortSignal }): Promise<SystemSettingsResponse> {
+    return apiRequest<SystemSettingsResponse>("/settings", {
+      signal: options?.signal,
+    });
+  },
+
+  updateSettings(
+    payload: SystemSettingsUpdateRequest,
+    options?: { signal?: AbortSignal },
+  ): Promise<SystemSettingsResponse> {
+    return apiRequest<SystemSettingsResponse>("/settings", {
+      method: "PATCH",
+      body: payload,
+      signal: options?.signal,
+    });
+  },
+
+  resetSettings(options?: { signal?: AbortSignal }): Promise<SystemSettingsResponse> {
+    return apiRequest<SystemSettingsResponse>("/settings/reset", {
+      method: "POST",
       signal: options?.signal,
     });
   },
