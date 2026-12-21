@@ -36,3 +36,9 @@ dist/
 
 *.db
 data/sample/
+
+# Respaldos locales: nunca dentro del repositorio (HU28)
+backups/
+*.dump
+*.sql
+*.sha256
