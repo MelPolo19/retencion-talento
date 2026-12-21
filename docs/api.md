@@ -51,6 +51,7 @@ Si el CSV es inválido → `400` con `{"detail": "...", "errors": [{"row": 5, "c
 (máximo 20 errores listados).
 
 `GET /datasets` → lista de cargas (`{id, filename, rows, created_at, predicted, at_risk_count}`). `GET /datasets/{id}/employees` → lista de empleados de esa carga (ver §3, sin factores).
+`POST /datasets/{id}/sync` (rrhh o admin, `multipart/form-data`, campo `file`, solo `.csv`, máx. 5 MB) → `200` con `{dataset_id, filename, total_rows, created, updated, unchanged_existing, warnings}` (HU08). Actualiza por `EmployeeNumber` los empleados existentes (conservando intacto su historial de evaluaciones y planes), agrega los nuevos y registra la operación en auditoría (`datasets.synced`). Devuelve `404` si la carga no existe y `400`/`413` si el CSV es inválido.
 `DELETE /datasets/{id}` (rrhh o admin) → `204` sin cuerpo; elimina la carga junto con sus empleados, predicciones y planes asociados en una transacción atómica (`404` si no existe).
 
 ## 3. Riesgo de renuncia (HU13, HU15)

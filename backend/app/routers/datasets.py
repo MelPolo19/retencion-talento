@@ -31,6 +31,7 @@ from backend.app.deps import require_role
 from backend.app.models import Dataset, Employee, Prediction, Recommendation, User
 from backend.app.schemas import (
     DatasetListItem,
+    DatasetSyncResponse,
     DatasetUploadResponse,
     EmployeeListItem,
 )
@@ -46,42 +47,27 @@ CHUNK_SIZE = 64 * 1024  # 64 KB
 MAX_ROWS = 5000
 
 
-@router.post(
-    "",
-    response_model=DatasetUploadResponse,
-    status_code=status.HTTP_201_CREATED,
-    dependencies=[_auth_dep],
-)
-async def upload_dataset(
-    file: UploadFile = File(...),
-    current_user: User = Depends(require_role("admin", "rrhh")),
-    db: Session = Depends(get_db),
-) -> Any:
+async def _read_and_validate_csv(
+    file: UploadFile,
+) -> tuple[str, list[dict[str, Any]], list[str], list[dict[str, Any]]]:
     """
-    Carga y valida un archivo CSV de empleados.
-    - Solo extensión .csv
-    - Máximo 5 MB (leído por trozos, 413 si excede)
-    - Codificación UTF-8 o UTF-8-SIG
-    - Validación fila por fila con máximo 20 errores
-    - Columnas sensibles (Age, Gender, MaritalStatus) se ignoran con warning
-    - Guarda Dataset y Employees en una sola transacción atómica
+    Lee, decodifica y valida un archivo CSV subido por multipart/form-data.
+    Devuelve (clean_filename, valid_employees, warnings, errors).
+    Lanza HTTPException 400/413 ante extensión inválida, exceso de tamaño o codificación inválida.
     """
     filename = file.filename or ""
 
-    # 1. Validar extensión .csv
     if not filename.lower().endswith(".csv"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Solo se permiten archivos con extensión .csv.",
         )
 
-    # 2. Sanear nombre del archivo (solo nombre base, sin caracteres de control, máx. 200)
     raw_basename = Path(filename).name
     clean_filename = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", raw_basename)[:200]
     if not clean_filename:
         clean_filename = "archivo.csv"
 
-    # 3. Leer archivo por trozos limitando a 5 MB sin cargar exceso en memoria
     byte_chunks: list[bytes] = []
     total_bytes = 0
 
@@ -105,7 +91,6 @@ async def upload_dataset(
             detail="El archivo CSV está vacío o no contiene filas de datos.",
         )
 
-    # 4. Decodificar UTF-8 o UTF-8-SIG
     try:
         content_str = raw_data.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -117,8 +102,31 @@ async def upload_dataset(
                 detail="El archivo debe tener codificación UTF-8 o UTF-8-SIG válida.",
             )
 
-    # 5. Validar esquema y contenido
     valid_employees, warnings, errors = validate_csv_content(content_str)
+    return clean_filename, valid_employees, warnings, errors
+
+
+@router.post(
+    "",
+    response_model=DatasetUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[_auth_dep],
+)
+async def upload_dataset(
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_role("admin", "rrhh")),
+    db: Session = Depends(get_db),
+) -> Any:
+    """
+    Carga y valida un archivo CSV de empleados.
+    - Solo extensión .csv
+    - Máximo 5 MB (leído por trozos, 413 si excede)
+    - Codificación UTF-8 o UTF-8-SIG
+    - Validación fila por fila con máximo 20 errores
+    - Columnas sensibles (Age, Gender, MaritalStatus) se ignoran con warning
+    - Guarda Dataset y Employees en una sola transacción atómica
+    """
+    clean_filename, valid_employees, warnings, errors = await _read_and_validate_csv(file)
 
     if errors:
         return JSONResponse(
@@ -192,6 +200,146 @@ async def upload_dataset(
         filename=dataset.filename,
         rows=dataset.rows,
         created_at=dataset.created_at,
+        warnings=warnings,
+    )
+
+
+@router.post(
+    "/{dataset_id}/sync",
+    response_model=DatasetSyncResponse,
+    status_code=status.HTTP_200_OK,
+    dependencies=[_auth_dep],
+)
+async def sync_dataset_employees(
+    dataset_id: int,
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_role("admin", "rrhh")),
+    db: Session = Depends(get_db),
+) -> Any:
+    """
+    Actualiza o sincroniza los empleados de una carga existente por EmployeeNumber (HU08).
+    - Los empleados existentes se actualizan en sitio (conservando su employee_pk y
+      todo el historial previo de evaluaciones y planes de retención).
+    - Los empleados nuevos se agregan a la carga.
+    - Los empleados existentes ausentes en el CSV se conservan intactos.
+    - La operación queda registrada en audit_logs ('datasets.synced').
+    """
+    dataset = db.get(Dataset, dataset_id)
+    if dataset is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Dataset no encontrado.",
+        )
+
+    _, valid_employees, warnings, errors = await _read_and_validate_csv(file)
+
+    if errors:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={
+                "detail": "El archivo CSV contiene errores de validación.",
+                "errors": errors[:20],
+            },
+        )
+
+    if not valid_employees:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El archivo CSV está vacío o no contiene filas de datos.",
+        )
+
+    existing_rows = (
+        db.query(Employee)
+        .filter(Employee.dataset_id == dataset_id)
+        .all()
+    )
+    existing_by_emp_id = {emp.employee_id: emp for emp in existing_rows}
+
+    new_emp_ids = [
+        emp["employee_id"]
+        for emp in valid_employees
+        if emp["employee_id"] not in existing_by_emp_id
+    ]
+    resulting_total = len(existing_by_emp_id) + len(new_emp_ids)
+    if resulting_total > MAX_ROWS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"La sincronización superaría el límite máximo de {MAX_ROWS} empleados por carga.",
+        )
+
+    updated_count = 0
+    created_count = 0
+    touched_ids: set[int] = set()
+    to_insert: list[Employee] = []
+
+    try:
+        for emp_data in valid_employees:
+            emp_id = emp_data["employee_id"]
+            existing = existing_by_emp_id.get(emp_id)
+            if existing is not None:
+                existing.job_role = emp_data["job_role"]
+                existing.department = emp_data["department"]
+                existing.data = emp_data["data"]
+                updated_count += 1
+                touched_ids.add(emp_id)
+            else:
+                to_insert.append(
+                    Employee(
+                        dataset_id=dataset.id,
+                        employee_id=emp_id,
+                        job_role=emp_data["job_role"],
+                        department=emp_data["department"],
+                        data=emp_data["data"],
+                    )
+                )
+                created_count += 1
+
+        if to_insert:
+            db.add_all(to_insert)
+
+        dataset.rows = resulting_total
+        unchanged_existing = len(existing_by_emp_id) - len(touched_ids)
+
+        record_audit(
+            db,
+            action="datasets.synced",
+            user=current_user,
+            resource=f"dataset:{dataset.id}",
+            detail=(
+                f"Actualizados: {updated_count}, agregados: {created_count}, "
+                f"sin cambios: {unchanged_existing}, total: {resulting_total}"
+            ),
+        )
+        db.commit()
+        db.refresh(dataset)
+    except Exception as exc:
+        db.rollback()
+        logger.error(
+            "Error al sincronizar dataset_id=%d: %s",
+            dataset_id,
+            type(exc).__name__,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error interno al sincronizar los datos del dataset.",
+        ) from exc
+
+    logger.info(
+        "Sincronización completada: dataset_id=%d, updated=%d, created=%d, total=%d, user_id=%d",
+        dataset.id,
+        updated_count,
+        created_count,
+        resulting_total,
+        current_user.id,
+    )
+
+    return DatasetSyncResponse(
+        dataset_id=dataset.id,
+        filename=dataset.filename,
+        total_rows=resulting_total,
+        created=created_count,
+        updated=updated_count,
+        unchanged_existing=unchanged_existing,
         warnings=warnings,
     )
 

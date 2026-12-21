@@ -350,4 +350,65 @@ describe("DatasetsPage", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("permite sincronizar empleados sobre una carga existente conservando historial (HU08)", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listDatasets")
+      .mockResolvedValueOnce([
+        {
+          id: 9,
+          filename: "base.csv",
+          rows: 10,
+          created_at: "2026-12-01T10:00:00Z",
+          predicted: true,
+          at_risk_count: 3,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 9,
+          filename: "base.csv",
+          rows: 12,
+          created_at: "2026-12-01T10:00:00Z",
+          predicted: true,
+          at_risk_count: 3,
+        },
+      ]);
+
+    const syncSpy = vi.spyOn(api, "syncDataset").mockResolvedValueOnce({
+      dataset_id: 9,
+      filename: "base.csv",
+      total_rows: 12,
+      created: 2,
+      updated: 4,
+      unchanged_existing: 6,
+      warnings: [],
+    });
+
+    renderDatasetsPage();
+    await screen.findByText("base.csv");
+
+    await user.click(
+      screen.getByRole("button", { name: "Sincronizar carga base.csv" }),
+    );
+    expect(
+      screen.getByText(/Sincronizar carga #9 \(base\.csv\)/i),
+    ).toBeInTheDocument();
+
+    const input = screen.getByLabelText(/Archivo CSV de colaboradores/i);
+    const syncFile = new File(["EmployeeNumber\n1001"], "novedades.csv", {
+      type: "text/csv",
+    });
+    fireEvent.change(input, { target: { files: [syncFile] } });
+
+    await user.click(screen.getByRole("button", { name: "Sincronizar empleados" }));
+
+    await waitFor(() => {
+      expect(syncSpy).toHaveBeenCalledWith(9, syncFile);
+    });
+    expect(
+      await screen.findByText(/Sincronización completada sobre base\.csv/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/12 filas/i)).toBeInTheDocument();
+  });
 });
