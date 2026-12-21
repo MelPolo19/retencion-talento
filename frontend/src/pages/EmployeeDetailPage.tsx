@@ -975,6 +975,20 @@ export function EmployeeDetailPage() {
                 {riskDetail.at_risk && riskDetail.risk_level === "medio" && (
                   <Badge variant="medio">Prioridad media</Badge>
                 )}
+                {riskDetail.confidence && (
+                  <Badge
+                    variant={
+                      riskDetail.confidence === "alta"
+                        ? "marca"
+                        : riskDetail.confidence === "baja"
+                          ? "medio"
+                          : "neutro"
+                    }
+                    title="Confianza calculada por margen respecto al umbral (|p - umbral|). Estimación estadística no calibrada."
+                  >
+                    Confianza {riskDetail.confidence}
+                  </Badge>
+                )}
               </div>
               <p className="mt-2 text-xs text-muted">
                 {riskDetail.at_risk

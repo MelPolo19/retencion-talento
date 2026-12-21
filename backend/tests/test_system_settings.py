@@ -245,3 +245,18 @@ def test_high_risk_threshold_propagates_to_model_info_and_llm_helper(
     info = client.get("/api/v1/model/info", headers=users_headers["rrhh"])
     assert info.status_code == 200
     assert info.json()["high_risk_threshold"] == 0.55
+
+
+def test_classify_confidence_margin_bands_hu14() -> None:
+    """Verifica el método documentado de confianza por margen respecto al umbral (HU14)."""
+    from backend.app.settings_store import classify_confidence
+
+    # Umbral 0.19:
+    # margen >= 0.20 -> alta
+    assert classify_confidence(0.45, 0.19) == "alta"
+    # 0.08 <= margen < 0.20 -> media
+    assert classify_confidence(0.30, 0.19) == "media"
+    assert classify_confidence(0.05, 0.19) == "media"
+    # margen < 0.08 -> baja (caso cercano al umbral)
+    assert classify_confidence(0.22, 0.19) == "baja"
+    assert classify_confidence(0.15, 0.19) == "baja"

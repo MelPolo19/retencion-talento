@@ -355,7 +355,12 @@ export function EmployeesPage() {
 
     try {
       const result = isRisk
-        ? await api.exportRiskCsv(datasetId, { signal: controller.signal })
+        ? await api.exportRiskCsv(datasetId, {
+            signal: controller.signal,
+            ...(riskFilter !== "todos" ? { risk: riskFilter } : {}),
+            ...(departmentFilter ? { dept: departmentFilter } : {}),
+            ...(searchQuery.trim() ? { q: searchQuery.trim() } : {}),
+          })
         : await api.exportPlansCsv(datasetId, { signal: controller.signal });
 
       if (controller.signal.aborted) {
@@ -869,6 +874,13 @@ export function EmployeesPage() {
                     </th>
                     <th
                       scope="col"
+                      className="whitespace-nowrap px-4 py-3 font-medium sm:px-5"
+                      title="Certeza relativa por margen respecto al umbral (|p - umbral|). No es probabilidad calibrada."
+                    >
+                      Confianza
+                    </th>
+                    <th
+                      scope="col"
                       className="whitespace-nowrap px-4 py-3 text-right font-medium sm:px-5"
                     >
                       Acción
@@ -917,6 +929,32 @@ export function EmployeesPage() {
                             </div>
                           ) : (
                             <Badge variant="bajo">Riesgo bajo</Badge>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 sm:px-5">
+                          {employee.confidence === "alta" ? (
+                            <Badge
+                              variant="marca"
+                              title="Margen ≥ 20 pts respecto al umbral (certeza relativa, no calibrada)"
+                            >
+                              Alta
+                            </Badge>
+                          ) : employee.confidence === "media" ? (
+                            <Badge
+                              variant="neutro"
+                              title="Margen entre 8 y 20 pts respecto al umbral (certeza relativa, no calibrada)"
+                            >
+                              Media
+                            </Badge>
+                          ) : employee.confidence === "baja" ? (
+                            <Badge
+                              variant="medio"
+                              title="Caso cercano al umbral (< 8 pts de margen); conviene revisión detallada"
+                            >
+                              Baja
+                            </Badge>
+                          ) : (
+                            <span className="text-xs text-muted">—</span>
                           )}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-5">

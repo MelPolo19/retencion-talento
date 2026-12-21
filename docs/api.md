@@ -63,10 +63,10 @@ Si el CSV es inválido → `400` con `{"detail": "...", "errors": [{"row": 5, "c
 
 ```json
 {"employee_id": 1052, "job_role": "Sales Executive", "department": "Sales",
- "probability": 0.41, "at_risk": true}
+ "probability": 0.41, "at_risk": true, "risk_level": "alto", "confidence": "alta"}
 ```
 
-Si aún no se ejecutó `POST /datasets/{id}/predict` para la carga, `probability` y `at_risk` se devuelven como `null`.
+Si aún no se ejecutó `POST /datasets/{id}/predict` para la carga, `probability`, `at_risk`, `risk_level` y `confidence` se devuelven como `null`.
 
 `GET /employees/{employee_id}/risk?dataset_id=7` → detalle:
 
@@ -74,7 +74,8 @@ Si aún no se ejecutó `POST /datasets/{id}/predict` para la carga, `probability
 {
   "employee_id": 1052, "dataset_id": 7,
   "department": "Sales", "job_role": "Sales Executive",
-  "probability": 0.41, "threshold": 0.19, "at_risk": true,
+  "probability": 0.41, "threshold": 0.19, "high_risk_threshold": 0.40,
+  "at_risk": true, "risk_level": "alto", "confidence": "alta",
   "model_version": "1",
   "factors": [
     {"factor": "Horas extra", "variable": "OverTime", "valor": "Yes", "impacto": 0.1432,
@@ -162,8 +163,8 @@ Ambos endpoints requieren rol `rrhh` o `admin`. Devuelven archivos CSV en stream
 
 | Método y ruta | Archivo descargado | Columnas y orden |
 |---|---|---|
-| `GET /datasets/{id}/export/risk.csv` | `riesgo_dataset_{id}.csv` | `employee_id`, `departamento`, `puesto`, `probabilidad_pct` (1 decimal), `nivel` (`Riesgo elevado` / `Riesgo bajo`), `top5_factores_shap` (texto unido por ` \| `). Ordenado por probabilidad descendente. |
-| `GET /datasets/{id}/export/plans.csv` | `planes_dataset_{id}.csv` | `employee_id`, `estado` (`pendiente`/`aplicado`/`descartado`), `fecha` (ISO-8601 UTC), `plan` (texto), `comentario`. Solo incluye empleados con al menos una recomendación. |
+| `GET /datasets/{id}/export/risk.csv` | `riesgo_dataset_{id}.csv` | Acepta filtros opcionales `risk=alto\|bajo`, `dept`, `q`. Columnas: `employee_id`, `departamento`, `puesto`, `probabilidad_pct` (1 decimal), `nivel` (`Riesgo elevado` / `Riesgo bajo`), `confianza` (`Alta` / `Media` / `Baja`), `model_version`, `top5_factores_shap` (texto unido por ` \| `). Ordenado por probabilidad descendente. |
+| `GET /datasets/{id}/export/plans.csv` | `planes_dataset_{id}.csv` | `employee_id`, `estado` (`pendiente`/`aplicado`/`descartado`), `fecha` (ISO-8601 UTC), `model_version`, `llm_model`, `prompt_version`, `plan` (texto), `comentario`. Solo incluye empleados con al menos una recomendación. |
 
 | Código | Motivo |
 |---|---|

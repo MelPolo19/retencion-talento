@@ -18,6 +18,7 @@ from backend.app.deps import require_role
 from backend.app.models import Dataset, Employee, Prediction, User
 from backend.app.predictor_dep import get_predictor
 from backend.app.settings_store import (
+    classify_confidence,
     classify_risk_level,
     get_effective_high_risk_threshold,
     get_effective_risk_threshold,
@@ -306,6 +307,7 @@ def get_employee_risk(
         high_risk_threshold=high_threshold,
         at_risk=prob >= effective_threshold,
         risk_level=classify_risk_level(prob, effective_threshold, high_threshold),
+        confidence=classify_confidence(prob, effective_threshold),
         model_version=str(detail["model_version"]),
         factors=clean_factors,
     )

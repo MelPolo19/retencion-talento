@@ -121,3 +121,27 @@ def classify_risk_level(
     if probability >= high_risk_threshold:
         return "alto"
     return "medio"
+
+
+CONFIDENCE_MARGIN_HIGH = 0.20
+CONFIDENCE_MARGIN_MEDIUM = 0.08
+
+
+def classify_confidence(
+    probability: float,
+    threshold: float,
+) -> Literal["alta", "media", "baja"]:
+    """
+    Nivel de confianza por margen respecto al umbral de decisión (HU14).
+    Método simple y documentado (docs/modelado.md):
+      - alta:  |p - umbral| >= 0.20 (claramente alejado del corte)
+      - media: 0.08 <= |p - umbral| < 0.20
+      - baja:  |p - umbral| < 0.08 (caso fronterizo cercano al umbral)
+    Nota: no representa probabilidad calibrada (Platt/isotónica), sino certeza relativa al corte.
+    """
+    margin = abs(float(probability) - float(threshold))
+    if margin >= CONFIDENCE_MARGIN_HIGH:
+        return "alta"
+    if margin >= CONFIDENCE_MARGIN_MEDIUM:
+        return "media"
+    return "baja"

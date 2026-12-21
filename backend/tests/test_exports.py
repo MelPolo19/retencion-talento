@@ -417,20 +417,24 @@ class TestExportRiskCsv:
         # Ordenado por probabilidad descendente: 202 (78.6), 303 (41.2), 101 (12.3)
         assert [row[0] for row in rows] == ["202", "303", "101"]
 
-        # Fila 0: emp 202 (riesgo elevado)
+        # Fila 0: emp 202 (riesgo elevado, prob 0.7856 vs umbral 0.30 -> margen 0.4856 -> Alta)
         assert rows[0][1] == "Ventas"
         assert rows[0][2] == "Ejecutivo comercial"
         assert rows[0][3] == "78.6"
         assert rows[0][4] == "Riesgo elevado"
-        assert " | " in rows[0][5]
-        assert len(rows[0][5].split(" | ")) == 5
-        assert "Horas extra" in rows[0][5]
+        assert rows[0][5] == "Alta"
+        assert rows[0][6] == "1.0-test"
+        assert " | " in rows[0][7]
+        assert len(rows[0][7].split(" | ")) == 5
+        assert "Horas extra" in rows[0][7]
 
-        # Fila 2: emp 101 (riesgo bajo, tildes preservadas)
+        # Fila 2: emp 101 (riesgo bajo, tildes preservadas, prob 0.1234 vs umbral 0.30 -> margen 0.1766 -> Media)
         assert rows[2][1] == "Investigación"
         assert rows[2][2] == "Analista sénior"
         assert rows[2][3] == "12.3"
         assert rows[2][4] == "Riesgo bajo"
+        assert rows[2][5] == "Media"
+        assert rows[2][6] == "1.0-test"
 
         # Ausencia absoluta de atributos sensibles
         decoded = r.content.decode("utf-8-sig")
@@ -449,7 +453,7 @@ class TestExportRiskCsv:
             assert forbidden not in decoded
 
         _, rows = parse_csv_response(r)
-        assert len(rows[0][5].split(" | ")) == 5
+        assert len(rows[0][7].split(" | ")) == 5
 
     def test_escape_csv_injection_en_celdas_de_riesgo(self, env):
         with env.SessionLocal() as db:
@@ -485,6 +489,32 @@ class TestExportRiskCsv:
             assert env.predictor.explain_calls == 1
         finally:
             event.remove(env.engine, "before_cursor_execute", listener)
+
+    def test_respeta_filtros_de_riesgo_departamento_y_busqueda_hu24(self, env):
+        # Filtro risk=bajo -> solo emp 101
+        r_low = env.client.get(
+            f"/api/v1/datasets/{env.ds_full_id}/export/risk.csv?risk=bajo",
+            headers=env.headers["rrhh"],
+        )
+        assert r_low.status_code == 200
+        _, rows_low = parse_csv_response(r_low)
+        assert [row[0] for row in rows_low] == ["101"]
+
+        # Filtro dept=Ventas + q=202 -> solo emp 202
+        r_filtered = env.client.get(
+            f"/api/v1/datasets/{env.ds_full_id}/export/risk.csv?risk=alto&dept=Ventas&q=EMP-202",
+            headers=env.headers["rrhh"],
+        )
+        assert r_filtered.status_code == 200
+        _, rows_filtered = parse_csv_response(r_filtered)
+        assert [row[0] for row in rows_filtered] == ["202"]
+
+        # Filtros sin coincidencias -> 409
+        r_none = env.client.get(
+            f"/api/v1/datasets/{env.ds_full_id}/export/risk.csv?dept=Inexistente",
+            headers=env.headers["rrhh"],
+        )
+        assert r_none.status_code == 409
 
 
 # ---------------------------------------------------------------------------
@@ -538,19 +568,25 @@ class TestExportPlansCsv:
         assert len(rows) == 2
         assert [row[0] for row in rows] == ["303", "202"]
 
-        # Fila 0: emp 303 (más reciente, pendiente, sin comentario)
+        # Fila 0: emp 303 (más reciente, pendiente, incluye versión de modelo y prompt HU25)
         assert rows[0][1] == "pendiente"
         assert rows[0][2].endswith("Z")
-        assert "Seguimiento preventivo sugerido." in rows[0][3]
-        assert "Plan de capacitación técnica." in rows[0][3]
-        assert rows[0][4] == ""
+        assert rows[0][3] == "1.0-test"
+        assert rows[0][4] == "fake-llm"
+        assert rows[0][5] == "plan_retencion_v1"
+        assert "Seguimiento preventivo sugerido." in rows[0][6]
+        assert "Plan de capacitación técnica." in rows[0][6]
+        assert rows[0][7] == ""
 
-        # Fila 1: emp 202 (aplicado, con comentario con tilde)
+        # Fila 1: emp 202 (aplicado, con comentario con tilde y versiones)
         assert rows[1][1] == "aplicado"
         assert rows[1][2] == "2026-11-20T10:00:00Z"
-        assert "Riesgo elevado asociado a horas extra." in rows[1][3]
-        assert "Redistribuir carga semanal." in rows[1][3]
-        assert rows[1][4] == "Reunión agendada con jefatura."
+        assert rows[1][3] == "1.0-test"
+        assert rows[1][4] == "fake-llm"
+        assert rows[1][5] == "plan_retencion_v1"
+        assert "Riesgo elevado asociado a horas extra." in rows[1][6]
+        assert "Redistribuir carga semanal." in rows[1][6]
+        assert rows[1][7] == "Reunión agendada con jefatura."
 
         # Ausencia de atributos sensibles
         decoded = r.content.decode("utf-8-sig")
@@ -575,8 +611,8 @@ class TestExportPlansCsv:
         assert r.status_code == 200
         _, rows = parse_csv_response(r)
         emp2_row = next(row for row in rows if row[0] == "202")
-        assert emp2_row[3].startswith("'@SUM(1+1)")
-        assert emp2_row[4] == "'=1+1"
+        assert emp2_row[6].startswith("'@SUM(1+1)")
+        assert emp2_row[7] == "'=1+1"
 
     def test_sin_n_mas_1_consultas_sql(self, env):
         queries: list[str] = []
