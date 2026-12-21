@@ -171,11 +171,44 @@ Ambos endpoints requieren rol `rrhh` o `admin`. Devuelven archivos CSV en stream
 | `404` | `Dataset no encontrado.` |
 | `409` | El dataset aún no tiene predicciones (`risk.csv`) o aún no tiene planes de retención (`plans.csv`). |
 
-## 7. Utilidades
+## 7. Auditoría y trazabilidad (HU27)
+
+`GET /audit-logs` (solo `admin`, solo lectura; el registro es inmutable y nunca guarda contraseñas ni datos personales de empleados).
+
+Parámetros de consulta opcionales:
+- `action`: código exacto de acción (p. ej. `auth.login_success`, `datasets.uploaded`) o prefijo de categoría terminado en `.` (p. ej. `auth.`, `users.`, `datasets.`, `predictions.`, `recommendations.`, `exports.`).
+- `outcome`: `ok`, `denied` o `error`.
+- `user_id`: identificador numérico del usuario actor.
+- `date_from`, `date_to`: rango de fechas en formato `YYYY-MM-DD` (UTC; `422` si `date_from > date_to`).
+- `limit` (1–200, por defecto 50) y `offset` (≥ 0, por defecto 0).
+
+Respuesta `200`:
+
+```json
+{
+  "total": 42,
+  "items": [
+    {
+      "id": 10,
+      "user_id": 1,
+      "user_name": "Administrador",
+      "user_email": "admin@empresa.com",
+      "user_role": "admin",
+      "action": "datasets.uploaded",
+      "resource": "dataset:7",
+      "outcome": "ok",
+      "detail": "Archivo: empleados.csv (120 filas)",
+      "created_at": "2026-11-20T10:00:00Z"
+    }
+  ]
+}
+```
+
+## 8. Utilidades
 
 `GET /health` → `{"status": "ok"}` (sin auth; expuesto en la raíz `/health`, sin prefijo `/api/v1`). `GET /model/info` (rrhh) → `{version, threshold, variant, trained_at}`.
 
-## 8. Variables de entorno
+## 9. Variables de entorno
 
 `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRE_MINUTES`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `FRONTEND_ORIGIN`,
 `MODEL_BUNDLE_PATH`. Todas en `.env`; `.env.example` con valores falsos.

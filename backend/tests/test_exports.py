@@ -480,8 +480,8 @@ class TestExportRiskCsv:
                 headers=env.headers["rrhh"],
             )
             assert r.status_code == 200
-            # Auth user + dataset check + 1 join query (máx 3 consultas SQL)
-            assert len(queries) <= 3
+            # Auth user + dataset check + 1 join query + 1 insert de auditoría (máx 4 consultas SQL)
+            assert len(queries) <= 4
             assert env.predictor.explain_calls == 1
         finally:
             event.remove(env.engine, "before_cursor_execute", listener)
@@ -591,6 +591,7 @@ class TestExportPlansCsv:
                 headers=env.headers["rrhh"],
             )
             assert r.status_code == 200
-            assert len(queries) <= 3
+            # Auth user + dataset check + 1 join query + 1 insert de auditoría (máx 4 consultas SQL)
+            assert len(queries) <= 4
         finally:
             event.remove(env.engine, "before_cursor_execute", listener)

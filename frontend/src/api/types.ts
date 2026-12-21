@@ -154,3 +154,33 @@ export interface ModelInfoResponse {
   variant: string | null;
   trained_at: string | null;
 }
+
+export type AuditLogOutcome = "ok" | "denied" | "error";
+
+export interface AuditLogItem {
+  id: number;
+  user_id: number | null;
+  user_name: string | null;
+  user_email: string | null;
+  user_role: string | null;
+  action: string;
+  resource: string | null;
+  outcome: AuditLogOutcome;
+  detail: string | null;
+  created_at: string;
+}
+
+export interface AuditLogListResponse {
+  total: number;
+  items: AuditLogItem[];
+}
+
+export interface AuditLogQueryParams {
+  action?: string;
+  outcome?: AuditLogOutcome;
+  user_id?: number;
+  date_from?: string;
+  date_to?: string;
+  limit?: number;
+  offset?: number;
+}

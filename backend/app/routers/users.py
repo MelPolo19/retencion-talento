@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from backend.app.audit import record_audit
 from backend.app.core.security import hash_password
 from backend.app.db import get_db
 from backend.app.deps import require_role
@@ -35,9 +36,12 @@ def list_users(db: Session = Depends(get_db)) -> list[User]:
     "",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[_admin_dep],
 )
-def create_user(body: UserCreate, db: Session = Depends(get_db)) -> User:
+def create_user(
+    body: UserCreate,
+    current_user: User = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> User:
     """
     Crea un nuevo usuario.
     - El email se normaliza a minúsculas.
@@ -60,6 +64,14 @@ def create_user(body: UserCreate, db: Session = Depends(get_db)) -> User:
     )
     db.add(user)
     try:
+        db.flush()
+        record_audit(
+            db,
+            action="users.created",
+            user=current_user,
+            resource=f"user:{user.id}",
+            detail=f"Rol asignado: {user.role}",
+        )
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -124,6 +136,9 @@ def update_user(
                     detail="No se puede realizar la operación: el sistema no puede quedar sin administradores activos.",
                 )
 
+    # Registrar qué campos se modificaron (nunca valores de contraseña)
+    changed_fields = sorted(update_data.keys())
+
     # 3. Al cambiar contraseña o poner active=true, reinicia failed_login_attempts y locked_until
     if "password" in update_data:
         user.hashed_password = hash_password(update_data.pop("password"))
@@ -142,6 +157,19 @@ def update_user(
 
     for field, value in update_data.items():
         setattr(user, field, value)
+
+    audit_detail = (
+        f"Campos actualizados: {', '.join(changed_fields)}"
+        if changed_fields
+        else "Sin cambios"
+    )
+    record_audit(
+        db,
+        action="users.updated",
+        user=current_user,
+        resource=f"user:{user.id}",
+        detail=audit_detail,
+    )
 
     try:
         db.commit()

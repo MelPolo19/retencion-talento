@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from backend.app.audit import record_audit
 from backend.app.db import get_db
 from backend.app.deps import require_role
 from backend.app.models import Dataset, Employee, Prediction, Recommendation, User
@@ -211,6 +212,7 @@ def export_risk_csv(
         )
 
     user_id = current_user.id
+    user_role = current_user.role
 
     # Cerrar transacción de lectura antes de calcular SHAP
     db.rollback()
@@ -250,6 +252,16 @@ def export_risk_csv(
                 _format_shap_factors(factors),
             ]
         )
+
+    record_audit(
+        db,
+        action="exports.risk_csv",
+        user_id=user_id,
+        user_role=user_role,
+        resource=f"dataset:{dataset_id}",
+        detail=f"Filas exportadas: {len(csv_rows)}",
+        commit=True,
+    )
 
     logger.info(
         "Reporte de riesgo exportado: dataset_id=%d, rows=%d, user_id=%d",
@@ -314,11 +326,23 @@ def export_plans_csv(
         for rec, employee_id in rows
     ]
 
+    user_id = current_user.id
+    user_role = current_user.role
+    record_audit(
+        db,
+        action="exports.plans_csv",
+        user_id=user_id,
+        user_role=user_role,
+        resource=f"dataset:{dataset_id}",
+        detail=f"Planes exportados: {len(csv_rows)}",
+        commit=True,
+    )
+
     logger.info(
         "Planes de retención exportados: dataset_id=%d, rows=%d, user_id=%d",
         dataset_id,
         len(csv_rows),
-        current_user.id,
+        user_id,
     )
 
     filename = f"planes_dataset_{dataset_id}.csv"
