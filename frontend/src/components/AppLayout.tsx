@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   ChevronRight,
   FileSpreadsheet,
+  History,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -56,6 +57,7 @@ interface RouteMeta {
 const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Inicio", icon: LayoutDashboard, end: true },
   { to: "/datasets", label: "Cargas CSV", icon: FileSpreadsheet },
+  { to: "/historial", label: "Historial", icon: History },
   { to: "/usuarios", label: "Usuarios", icon: Users, adminOnly: true },
   { to: "/auditoria", label: "Auditoría", icon: ShieldCheck, adminOnly: true },
   { to: "/cuenta", label: "Mi cuenta", icon: UserCog },
@@ -104,6 +106,13 @@ function resolveRouteMeta(pathname: string, state: unknown): RouteMeta {
     return {
       title: `Cargas CSV · ${APP_TITLE_SUFFIX}`,
       breadcrumbs: [{ label: "Cargas CSV" }],
+    };
+  }
+
+  if (pathname === "/historial" || pathname === "/historial/") {
+    return {
+      title: `Historial · ${APP_TITLE_SUFFIX}`,
+      breadcrumbs: [{ label: "Historial" }],
     };
   }
 

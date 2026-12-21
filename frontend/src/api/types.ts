@@ -184,3 +184,44 @@ export interface AuditLogQueryParams {
   limit?: number;
   offset?: number;
 }
+
+export interface EmployeeEvaluationHistoryItem {
+  prediction_id: number;
+  dataset_id: number;
+  dataset_filename: string;
+  department: string;
+  job_role: string;
+  probability: number;
+  threshold: number;
+  at_risk: boolean;
+  model_version: string;
+  evaluated_at: string;
+}
+
+export interface EmployeePlanHistoryItem {
+  id: number;
+  dataset_id: number;
+  dataset_filename: string;
+  status: RecommendationStatus;
+  comment: string | null;
+  prompt_version: string;
+  llm_model: string;
+  created_at: string;
+  resumen: string;
+  nivel_riesgo: RecommendationRiskLevel;
+  acciones: RecommendationAction[];
+  advertencias: string[];
+}
+
+export interface EmployeeHistoryResponse {
+  employee_id: number;
+  latest_department: string | null;
+  latest_job_role: string | null;
+  evaluations: EmployeeEvaluationHistoryItem[];
+  plans: EmployeePlanHistoryItem[];
+}
+
+export interface EmployeeHistoryQueryParams {
+  date_from?: string;
+  date_to?: string;
+}
