@@ -188,3 +188,43 @@ class AuditLogItem(BaseModel):
 class AuditLogListResponse(BaseModel):
     total: int
     items: list[AuditLogItem]
+
+
+# ---------------------------------------------------------------------------
+# Historial por empleado entre cargas (HU23)
+# ---------------------------------------------------------------------------
+
+class EmployeeEvaluationHistoryItem(BaseModel):
+    prediction_id: int
+    dataset_id: int
+    dataset_filename: str
+    department: str
+    job_role: str
+    probability: float
+    threshold: float
+    at_risk: bool
+    model_version: str
+    evaluated_at: datetime
+
+
+class EmployeePlanHistoryItem(BaseModel):
+    id: int
+    dataset_id: int
+    dataset_filename: str
+    status: Literal["pendiente", "aplicado", "descartado"]
+    comment: Optional[str] = None
+    prompt_version: str
+    llm_model: str
+    created_at: datetime
+    resumen: str
+    nivel_riesgo: Literal["alto", "medio"]
+    acciones: list[dict[str, Any]]
+    advertencias: list[str]
+
+
+class EmployeeHistoryResponse(BaseModel):
+    employee_id: int
+    latest_department: Optional[str] = None
+    latest_job_role: Optional[str] = None
+    evaluations: list[EmployeeEvaluationHistoryItem]
+    plans: list[EmployeePlanHistoryItem]

@@ -5,6 +5,8 @@ import type {
   ChangePasswordRequest,
   DatasetListItem,
   DatasetUploadResponse,
+  EmployeeHistoryQueryParams,
+  EmployeeHistoryResponse,
   EmployeeListItem,
   EmployeeRiskDetailResponse,
   EmployeeRiskFilter,
@@ -186,6 +188,21 @@ export const api = {
   ): Promise<void> {
     return apiRequest<void>(`/recommendations/${recommendationId}`, {
       method: "DELETE",
+      signal: options?.signal,
+    });
+  },
+
+  // Historial consolidado por empleado (HU23)
+  getEmployeeHistory(
+    employeeId: number,
+    params?: EmployeeHistoryQueryParams,
+    options?: { signal?: AbortSignal },
+  ): Promise<EmployeeHistoryResponse> {
+    return apiRequest<EmployeeHistoryResponse>(`/employees/${employeeId}/history`, {
+      query: {
+        date_from: params?.date_from,
+        date_to: params?.date_to,
+      },
       signal: options?.signal,
     });
   },

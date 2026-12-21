@@ -23,6 +23,11 @@ const EmployeeDetailPage = lazy(() =>
     default: module.EmployeeDetailPage,
   })),
 );
+const EmployeeHistoryPage = lazy(() =>
+  import("./pages/EmployeeHistoryPage").then((module) => ({
+    default: module.EmployeeHistoryPage,
+  })),
+);
 const UsersPage = lazy(() =>
   import("./pages/UsersPage").then((module) => ({ default: module.UsersPage })),
 );
@@ -87,6 +92,14 @@ export function AppRoutes() {
           element={
             <Suspense fallback={<RouteLoadingFallback />}>
               <EmployeeDetailPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/historial"
+          element={
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <EmployeeHistoryPage />
             </Suspense>
           }
         />

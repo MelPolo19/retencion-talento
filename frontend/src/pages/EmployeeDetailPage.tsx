@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import {
   Activity,
   Check,
@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Copy,
   Cpu,
+  History,
   Printer,
   ShieldAlert,
   ShieldCheck,
@@ -813,6 +814,17 @@ export function EmployeeDetailPage() {
                 .filter(Boolean)
                 .join(" · ")
             : undefined
+        }
+        actions={
+          employeeId !== null ? (
+            <Link
+              to={`/historial?employee_id=${employeeId}`}
+              className="inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-3 py-2 text-xs font-medium text-ink shadow-button transition-all hover:border-brand/35 hover:bg-canvas hover:text-brand dark:hover:border-brand-400/40 dark:hover:text-brand-300"
+            >
+              <History aria-hidden="true" className="h-4 w-4 text-muted" />
+              Ver historial
+            </Link>
+          ) : undefined
         }
       />
 
