@@ -26,6 +26,11 @@ const EmployeeDetailPage = lazy(() =>
 const UsersPage = lazy(() =>
   import("./pages/UsersPage").then((module) => ({ default: module.UsersPage })),
 );
+const AuditLogsPage = lazy(() =>
+  import("./pages/AuditLogsPage").then((module) => ({
+    default: module.AuditLogsPage,
+  })),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -91,6 +96,16 @@ export function AppRoutes() {
             <ProtectedRoute allowedRoles={["admin"]}>
               <Suspense fallback={<RouteLoadingFallback />}>
                 <UsersPage />
+              </Suspense>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/auditoria"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <Suspense fallback={<RouteLoadingFallback />}>
+                <AuditLogsPage />
               </Suspense>
             </ProtectedRoute>
           }

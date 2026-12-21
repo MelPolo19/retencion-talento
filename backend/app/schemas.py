@@ -166,3 +166,25 @@ class ModelInfoResponse(BaseModel):
     threshold: float
     variant: Optional[str] = None
     trained_at: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# Auditoría y trazabilidad (HU27)
+# ---------------------------------------------------------------------------
+
+class AuditLogItem(BaseModel):
+    id: int
+    user_id: Optional[int] = None
+    user_name: Optional[str] = None
+    user_email: Optional[str] = None
+    user_role: Optional[str] = None
+    action: str
+    resource: Optional[str] = None
+    outcome: Literal["ok", "denied", "error"]
+    detail: Optional[str] = None
+    created_at: datetime
+
+
+class AuditLogListResponse(BaseModel):
+    total: int
+    items: list[AuditLogItem]

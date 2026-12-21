@@ -9,6 +9,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  ShieldCheck,
   Sun,
   UserCog,
   Users,
@@ -56,6 +57,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Inicio", icon: LayoutDashboard, end: true },
   { to: "/datasets", label: "Cargas CSV", icon: FileSpreadsheet },
   { to: "/usuarios", label: "Usuarios", icon: Users, adminOnly: true },
+  { to: "/auditoria", label: "Auditoría", icon: ShieldCheck, adminOnly: true },
   { to: "/cuenta", label: "Mi cuenta", icon: UserCog },
 ];
 
@@ -109,6 +111,13 @@ function resolveRouteMeta(pathname: string, state: unknown): RouteMeta {
     return {
       title: `Usuarios · ${APP_TITLE_SUFFIX}`,
       breadcrumbs: [{ label: "Usuarios" }],
+    };
+  }
+
+  if (pathname === "/auditoria" || pathname === "/auditoria/") {
+    return {
+      title: `Auditoría · ${APP_TITLE_SUFFIX}`,
+      breadcrumbs: [{ label: "Auditoría" }],
     };
   }
 

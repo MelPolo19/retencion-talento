@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.app.audit import record_audit
 from backend.app.db import get_db
 from backend.app.deps import require_role
 from backend.app.llm_dep import get_llm_client
@@ -123,7 +124,7 @@ def create_recommendation(
     predictor: Predictor = Depends(get_predictor),
 ) -> RecommendationResponse:
     employee = _find_employee(db, employee_id, dataset_id)
-    user_id, employee_pk = user.id, employee.id
+    user_id, user_role, employee_pk = user.id, user.role, employee.id
     row = {key: value for key, value in employee.data.items() if key not in SENSITIVE_VARS}
     row["EmployeeNumber"] = employee_id
     # Cierra la transacción de lectura antes de calcular el riesgo y llamar al LLM.
@@ -169,6 +170,14 @@ def create_recommendation(
     )
     db.add(recommendation)
     db.flush()
+    record_audit(
+        db,
+        action="recommendations.created",
+        user_id=user_id,
+        user_role=user_role,
+        resource=f"recommendation:{recommendation.id}",
+        detail=f"dataset:{dataset_id}, prompt:{result.prompt_version}",
+    )
     response = _response(recommendation, employee_id)
     db.commit()
     logger.info(
@@ -215,7 +224,15 @@ def update_recommendation(
         recommendation.comment = payload.comment
     recommendation.updated_at = datetime.now(timezone.utc)
 
-    user_id, dataset_id = user.id, recommendation.dataset_id
+    user_id, user_role, dataset_id = user.id, user.role, recommendation.dataset_id
+    record_audit(
+        db,
+        action="recommendations.updated",
+        user_id=user_id,
+        user_role=user_role,
+        resource=f"recommendation:{recommendation_id}",
+        detail=f"Estado actualizado a {payload.status}",
+    )
     response = _response(recommendation, employee_id)
     db.commit()
     logger.info(
@@ -237,8 +254,16 @@ def delete_recommendation(
         raise HTTPException(status_code=404, detail="Recomendación no encontrada.")
 
     dataset_id = recommendation.dataset_id
-    user_id = user.id
+    user_id, user_role = user.id, user.role
     db.delete(recommendation)
+    record_audit(
+        db,
+        action="recommendations.deleted",
+        user_id=user_id,
+        user_role=user_role,
+        resource=f"recommendation:{recommendation_id}",
+        detail=f"Plan eliminado (dataset:{dataset_id})",
+    )
     db.commit()
     logger.info(
         "Recomendación eliminada: recommendation_id=%d, dataset_id=%d, user_id=%d",

@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
+from backend.app.audit import record_audit
 from backend.app.csv_schema import validate_csv_content
 from backend.app.db import get_db
 from backend.app.deps import require_role
@@ -161,6 +162,13 @@ async def upload_dataset(
             for emp in valid_employees
         ]
         db.add_all(employees)
+        record_audit(
+            db,
+            action="datasets.uploaded",
+            user=current_user,
+            resource=f"dataset:{dataset.id}",
+            detail=f"Archivo: {dataset.filename} ({dataset.rows} filas)",
+        )
         db.commit()
         db.refresh(dataset)
     except Exception as exc:
@@ -334,6 +342,7 @@ def delete_dataset(
             detail="Dataset no encontrado.",
         )
 
+    deleted_filename = dataset.filename
     try:
         db.query(Recommendation).filter(
             Recommendation.dataset_id == dataset_id
@@ -345,6 +354,13 @@ def delete_dataset(
             synchronize_session=False
         )
         db.delete(dataset)
+        record_audit(
+            db,
+            action="datasets.deleted",
+            user=current_user,
+            resource=f"dataset:{dataset_id}",
+            detail=f"Carga eliminada: {deleted_filename}",
+        )
         db.commit()
     except Exception as exc:
         db.rollback()

@@ -151,3 +151,31 @@ class Recommendation(Base):
         CheckConstraint(status.in_(("pendiente", "aplicado", "descartado")), name="ck_recommendation_status"),
         CheckConstraint(func.length(comment) <= 1000, name="ck_recommendation_comment_length"),
     )
+
+
+class AuditLog(Base):
+    """
+    Registro de trazabilidad de accesos y operaciones relevantes (HU27).
+    Tabla de solo inserción (inmutable desde la API) y sin datos personales
+    de empleados ni credenciales.
+    """
+
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id"), nullable=True, index=True
+    )
+    user_role: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    action: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    resource: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    outcome: Mapped[str] = mapped_column(String(20), nullable=False, default="ok")
+    detail: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        index=True,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    user: Mapped[User | None] = relationship("User", lazy="joined")

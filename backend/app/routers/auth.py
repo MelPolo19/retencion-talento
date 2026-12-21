@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
+from backend.app.audit import record_audit
 from backend.app.core.security import (
     _DUMMY_HASH,
     create_access_token,
@@ -100,8 +101,15 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
         detail="Credenciales incorrectas.",
     )
 
-    # Si el usuario no existe: la verificación ya se ejecutó, devolvemos error
+    # Si el usuario no existe: la verificación ya se ejecutó, registramos intento fallido sin guardar el correo
     if user is None:
+        record_audit(
+            db,
+            action="auth.login_failed",
+            outcome="denied",
+            detail="Intento de inicio de sesión con credenciales incorrectas",
+            commit=True,
+        )
         raise generic_error
 
     # Verificar bloqueo temporal (antes de evaluar password_ok)
@@ -110,7 +118,18 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
 
     # Comprobar contraseña + estado activo
     if not (password_ok and user.active):
+        user_id_fail = user.id
+        user_role_fail = user.role
         _record_failed_attempt(user, now, db)
+        record_audit(
+            db,
+            action="auth.login_failed",
+            user_id=user_id_fail,
+            user_role=user_role_fail,
+            outcome="denied",
+            detail="Contraseña incorrecta o cuenta inactiva",
+            commit=True,
+        )
         raise generic_error
 
     # Login exitoso: resetear contador
@@ -120,6 +139,14 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
     user_id_val = user.id
     user_role_val = user.role
     user_name_val = user.name
+    record_audit(
+        db,
+        action="auth.login_success",
+        user_id=user_id_val,
+        user_role=user_role_val,
+        outcome="ok",
+        detail="Inicio de sesión exitoso",
+    )
     db.commit()
 
     token = create_access_token({"sub": str(user_id_val), "role": user_role_val})
@@ -172,5 +199,12 @@ def change_password(
     current_user.hashed_password = hash_password(body.new_password)
     current_user.failed_login_attempts = 0
     current_user.locked_until = None
+    record_audit(
+        db,
+        action="auth.password_changed",
+        user=current_user,
+        outcome="ok",
+        detail="Contraseña propia actualizada",
+    )
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -12,6 +12,7 @@ import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from backend.app.audit import record_audit
 from backend.app.db import get_db
 from backend.app.deps import require_role
 from backend.app.models import Dataset, Employee, Prediction, User
@@ -178,6 +179,13 @@ def predict_dataset(
             synchronize_session=False
         )
         db.add_all(new_predictions)
+        record_audit(
+            db,
+            action="predictions.run",
+            user=current_user,
+            resource=f"dataset:{dataset_id}",
+            detail=f"Evaluados: {len(employees)}, en riesgo: {at_risk_count}, modelo v{predictor.version}",
+        )
         db.commit()
     except Exception as exc:
         db.rollback()

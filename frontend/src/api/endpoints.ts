@@ -1,5 +1,7 @@
 import { apiDownloadBlob, apiRequest, type BlobDownloadResult } from "./client";
 import type {
+  AuditLogListResponse,
+  AuditLogQueryParams,
   ChangePasswordRequest,
   DatasetListItem,
   DatasetUploadResponse,
@@ -203,6 +205,25 @@ export const api = {
     options?: { signal?: AbortSignal },
   ): Promise<BlobDownloadResult> {
     return apiDownloadBlob(`/datasets/${datasetId}/export/plans.csv`, {
+      signal: options?.signal,
+    });
+  },
+
+  // Auditoría y trazabilidad (HU27, solo admin)
+  listAuditLogs(
+    params?: AuditLogQueryParams,
+    options?: { signal?: AbortSignal },
+  ): Promise<AuditLogListResponse> {
+    return apiRequest<AuditLogListResponse>("/audit-logs", {
+      query: {
+        action: params?.action,
+        outcome: params?.outcome,
+        user_id: params?.user_id,
+        date_from: params?.date_from,
+        date_to: params?.date_to,
+        limit: params?.limit,
+        offset: params?.offset,
+      },
       signal: options?.signal,
     });
   },
