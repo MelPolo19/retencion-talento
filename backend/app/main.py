@@ -4,6 +4,7 @@ Arranca con: uvicorn backend.app.main:app --reload
 """
 from __future__ import annotations
 
+import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -19,8 +20,11 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
 from backend.app.core.config import settings
-from backend.app.db import Base, engine
+from backend.app.create_admin import bootstrap_initial_admin
+from backend.app.db import Base, SessionLocal, engine
 from backend.app.routers import auth, datasets, exports, predictions, recommendations, users
+
+logger = logging.getLogger("backend.main")
 
 # Carpeta compilada del frontend por defecto (raíz del repositorio / frontend / dist)
 DEFAULT_FRONTEND_DIST_PATH = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -29,11 +33,11 @@ DEFAULT_FRONTEND_DIST_PATH = Path(__file__).resolve().parents[2] / "frontend" / 
 _RESERVED_ROOT_SEGMENTS = frozenset({"api", "docs", "redoc", "openapi.json", "health"})
 
 # Cabeceras de seguridad aplicadas a todas las respuestas del frontend
-_FRONTEND_SECURITY_HEADERS: dict[str, str] = {
+_FRONTEND_BASE_SECURITY_HEADERS: dict[str, str] = {
     "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
 }
+_HF_FRAME_ANCESTORS = "frame-ancestors 'self' https://huggingface.co https://*.hf.space"
 
 
 def _is_reserved_path(url_path: str) -> bool:
@@ -93,8 +97,12 @@ class SPAStaticFiles(StaticFiles):
             else:
                 raise
 
-        for header, value in _FRONTEND_SECURITY_HEADERS.items():
+        for header, value in _FRONTEND_BASE_SECURITY_HEADERS.items():
             response.headers[header] = value
+        if settings.ALLOW_HF_EMBED:
+            response.headers["Content-Security-Policy"] = _HF_FRAME_ANCESTORS
+        else:
+            response.headers["X-Frame-Options"] = "DENY"
         if served_index:
             response.headers["Cache-Control"] = "no-cache"
         return response
@@ -114,11 +122,24 @@ def resolve_frontend_dist_path(override: str | Path | None = None) -> Path:
 async def lifespan(application: FastAPI):
     """
     Crea las tablas al arrancar (en producción se usa Alembic para migraciones).
-    Mover create_all al lifespan evita que se ejecute en el momento del import,
-    lo que permite que los tests inyecten su propio engine antes de que la app
-    intente tocar la base de datos.
+    Si existen INITIAL_ADMIN_EMAIL e INITIAL_ADMIN_PASSWORD, crea el primer
+    administrador de forma idempotente (útil en entornos sin terminal como HF Spaces).
     """
     Base.metadata.create_all(bind=engine)
+    if settings.INITIAL_ADMIN_EMAIL and settings.INITIAL_ADMIN_PASSWORD:
+        with SessionLocal() as db:
+            try:
+                bootstrap_initial_admin(
+                    db,
+                    email=settings.INITIAL_ADMIN_EMAIL,
+                    name=settings.INITIAL_ADMIN_NAME,
+                    password=settings.INITIAL_ADMIN_PASSWORD,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "No se pudo crear el administrador inicial desde entorno: %s",
+                    type(exc).__name__,
+                )
     yield
 
 

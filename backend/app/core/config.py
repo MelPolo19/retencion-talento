@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     MODEL_BUNDLE_PATH: str = "models/bundle"
     GEMINI_API_KEY: str | None = Field(default="", repr=False)
     GEMINI_MODEL: str = "gemini-3.1-flash-lite"
+    ALLOW_HF_EMBED: bool = False
+    INITIAL_ADMIN_EMAIL: str | None = None
+    INITIAL_ADMIN_NAME: str = "Administrador"
+    INITIAL_ADMIN_PASSWORD: str | None = Field(default=None, repr=False)
 
     @field_validator("JWT_SECRET")
     @classmethod

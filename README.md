@@ -126,6 +126,12 @@ uvicorn backend.app.main:app
 Luego abrir `http://localhost:8000` en el navegador (`frontend/.env.production` ya fija `VITE_API_URL=/api/v1` para usar
 el mismo origen).
 
+### Despliegue gratuito en Hugging Face Spaces (Paso 7)
+
+El proyecto incluye un `Dockerfile` multi-stage (compila `frontend/dist` dentro del contenedor sin requerir subirlo a
+Git) y `requirements-deploy.txt` con PyTorch CPU-only. Consulta los pasos completos en
+`docs/despliegue_huggingface.md`.
+
 ## Pruebas
 
 ```bash
